@@ -1,0 +1,8 @@
+# d:\myproject\multi-agent-platform\multi-agent-web\.gitignore
+node_modules/
+dist/
+test-results/
+playwright-report/
+.playwright-browsers/
+*.log
+tsconfig.tsbuildinfo

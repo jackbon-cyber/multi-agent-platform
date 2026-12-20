@@ -29,6 +29,23 @@ java -jar target/multi-agent-platform-0.1.0-SNAPSHOT.jar
 node scripts/verify-e2e.js
 ```
 
+### 前端控制台
+
+```bash
+cd multi-agent-web
+npm install
+
+npm run dev     # http://localhost:5173，开发服务器已代理 /api 到 8080
+npm test        # Vitest 单元与页面测试
+npm run build   # 类型检查 + 生产构建
+
+# 浏览器端到端（需要后端已在 8080 运行）
+npm run e2e
+```
+
+控制台顶部可以填写 API Key（保存在浏览器 localStorage）；不填则使用构建期
+`VITE_API_KEY` 或开发默认值 `dev-tenant-a-key`。
+
 开发期凭证（`src/main/resources/application.yaml`）：
 
 | API Key | 租户 |
@@ -82,6 +99,8 @@ curl -X POST http://localhost:8080/api/v1/agents \
 ## 测试
 
 ```bash
-mvn -B test          # 单元 + Web 层测试
-node scripts/verify-e2e.js   # 真实端口端到端（需先启动服务）
+mvn -B test                              # 后端单元 + Web 层测试
+node scripts/verify-e2e.js               # 后端端到端（真实端口，需先启动服务）
+cd multi-agent-web && npm test          # 前端单元 + 页面测试
+cd multi-agent-web && npm run e2e        # 浏览器端到端（需后端运行）
 ```
