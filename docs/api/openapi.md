@@ -1,0 +1,327 @@
+# OpenAPI 描述（阶段 0）
+
+服务未内嵌 OpenAPI 生成器；本文件是人工维护的契约，与 `openspec` 中的 spec 同步更新。
+所有错误响应共用 `ErrorResponse` 形状。
+
+```yaml
+openapi: 3.0.3
+info:
+  title: Multi-Agent Platform API
+  version: 0.1.0
+  description: 面向开发者的通用多智能体平台。阶段 0：注册、会话、可观测性。
+
+servers:
+  - url: http://localhost:8080
+
+security:
+  - ApiKeyAuth: []
+
+components:
+  securitySchemes:
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-API-Key
+
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [code, message, requestId]
+      properties:
+        code:
+          type: string
+          enum:
+            - VALIDATION_FAILED
+            - UNAUTHORIZED
+            - AGENT_NOT_FOUND
+            - SESSION_NOT_FOUND
+            - DUPLICATE_AGENT_NAME
+            - SESSION_BUSY
+            - SESSION_TERMINATED
+            - IDEMPOTENCY_KEY_REUSED
+            - CAPABILITY_NOT_ENABLED
+            - INTERNAL_ERROR
+        message:
+          type: string
+        requestId:
+          type: string
+
+    AgentDefinition:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        description: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    AgentVersion:
+      type: object
+      properties:
+        versionNumber: { type: integer, minimum: 1 }
+        instruction: { type: string }
+        createdAt: { type: string, format: date-time }
+
+    Session:
+      type: object
+      properties:
+        id: { type: string }
+        definitionId: { type: string }
+        versionNumber: { type: integer }
+        state: { type: string, enum: [ACTIVE, TERMINATED] }
+        createdAt: { type: string, format: date-time }
+
+    SessionEvent:
+      type: object
+      properties:
+        sequence: { type: integer, format: int64 }
+        type: { type: string, enum: [USER_MESSAGE, ASSISTANT_MESSAGE, SESSION_CREATED, SESSION_TERMINATED] }
+        content: { type: string }
+        createdAt: { type: string, format: date-time }
+
+  responses:
+    Error:
+      description: 统一错误信封
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+paths:
+  /api/v1/agents:
+    get:
+      summary: 分页列出智能体定义
+      parameters:
+        - { name: cursor, in: query, schema: { type: string } }
+        - { name: pageSize, in: query, schema: { type: integer, default: 20, maximum: 100 } }
+      responses:
+        '200':
+          description: 一页定义
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/AgentDefinition' }
+                  nextCursor: { type: string, nullable: true }
+        '401': { $ref: '#/components/responses/Error' }
+    post:
+      summary: 创建定义并自动产生版本 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, instruction]
+              properties:
+                name: { type: string, maxLength: 128 }
+                description: { type: string, maxLength: 1024 }
+                instruction: { type: string, maxLength: 32768 }
+      responses:
+        '201':
+          description: 已创建
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  definition: { $ref: '#/components/schemas/AgentDefinition' }
+                  version: { $ref: '#/components/schemas/AgentVersion' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /api/v1/agents/{id}:
+    get:
+      summary: 读取定义
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 定义
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AgentDefinition' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /api/v1/agents/{id}/versions:
+    post:
+      summary: 追加不可变版本
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [instruction]
+              properties:
+                instruction: { type: string, maxLength: 32768 }
+      responses:
+        '201':
+          description: 新版本
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AgentVersion' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /api/v1/agents/{id}/versions/{versionNumber}:
+    get:
+      summary: 读取指定版本
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: versionNumber, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200':
+          description: 版本
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AgentVersion' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /api/v1/sessions:
+    post:
+      summary: 创建会话并绑定具体版本
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [definitionId, versionNumber]
+              properties:
+                definitionId: { type: string }
+                versionNumber: { type: integer, minimum: 1 }
+      responses:
+        '201':
+          description: 会话
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Session' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /api/v1/sessions/{id}/turns:
+    post:
+      summary: 执行一轮对话
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [message]
+              properties:
+                message: { type: string, maxLength: 32768 }
+      responses:
+        '200':
+          description: 轮次结果
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  reply: { type: string }
+                  modelName: { type: string }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409':
+          description: 会话忙或已终止
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /api/v1/sessions/{id}/events:
+    get:
+      summary: 读取会话事件（按序号有序）
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 事件列表
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  events:
+                    type: array
+                    items: { $ref: '#/components/schemas/SessionEvent' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /api/v1/sessions/{id}/terminate:
+    post:
+      summary: 终止会话（幂等）
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 终止后的会话
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Session' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /api/v1/capabilities:
+    get:
+      summary: 列出已启用的可选能力
+      responses:
+        '200':
+          description: 能力标识
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  enabled:
+                    type: array
+                    items: { type: string }
+
+  /api/v1/capabilities/{capabilityId}:
+    get:
+      summary: 查询单个能力
+      parameters:
+        - { name: capabilityId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 已启用
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  capabilityId: { type: string }
+                  enabled: { type: boolean }
+        '501': { $ref: '#/components/responses/Error' }
+
+  /healthz:
+    get:
+      summary: 存活检查（不检查依赖）
+      security: []
+      responses:
+        '200': { description: 进程存活 }
+
+  /ready:
+    get:
+      summary: 就绪检查
+      security: []
+      responses:
+        '200': { description: 依赖就绪 }
+        '503': { description: 依赖不可用，响应体列出依赖名 }
+
+  /metrics:
+    get:
+      summary: Prometheus 文本格式指标
+      security: []
+      responses:
+        '200':
+          description: 指标
+          content:
+            text/plain:
+              schema: { type: string }
+```

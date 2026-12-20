@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- d:\myproject\multi-agent-platform\pom.xml -->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <groupId>com.example.border</groupId>
+  <artifactId>multi-agent-platform</artifactId>
+  <version>0.1.0-SNAPSHOT</version>
+  <packaging>jar</packaging>
+  <name>multi-agent-platform</name>
+  <description>面向开发者的通用多智能体产品：注册、会话、编排、评测、发布与观测。不内嵌业务本体。</description>
+
+  <properties>
+    <java.version>21</java.version>
+    <maven.compiler.release>21</maven.compiler.release>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <maven.compiler.plugin.version>3.13.0</maven.compiler.plugin.version>
+    <surefire.version>3.2.5</surefire.version>
+    <spring-boot.version>3.3.5</spring-boot.version>
+    <junit.version>5.10.5</junit.version>
+    <assertj.version>3.26.3</assertj.version>
+    <agentplatform.version>0.1.0-SNAPSHOT</agentplatform.version>
+    <agentos.version>0.1.0-SNAPSHOT</agentos.version>
+  </properties>
+
+  <dependencyManagement>
+    <dependencies>
+      <dependency>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-dependencies</artifactId>
+        <version>${spring-boot.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+
+      <!-- 上游：智能体运行时（执行内核、会话、能力注册表） -->
+      <dependency>
+        <groupId>io.github.itaudio.agentplatform</groupId>
+        <artifactId>agent-platform-starter</artifactId>
+        <version>${agentplatform.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>io.github.itaudio.agentplatform</groupId>
+        <artifactId>agent-platform-spi</artifactId>
+        <version>${agentplatform.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>io.github.itaudio.agentplatform</groupId>
+        <artifactId>agent-platform-core</artifactId>
+        <version>${agentplatform.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>io.github.itaudio.agentplatform</groupId>
+        <artifactId>agent-platform-runtime</artifactId>
+        <version>${agentplatform.version}</version>
+      </dependency>
+
+      <!-- 上游：A2A / A2UI 契约。只读依赖，不修改。 -->
+      <dependency>
+        <groupId>com.example.border</groupId>
+        <artifactId>agentos-spi</artifactId>
+        <version>${agentos.version}</version>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
+
+  <dependencies>
+    <dependency>
+      <groupId>io.github.itaudio.agentplatform</groupId>
+      <artifactId>agent-platform-starter</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>io.github.itaudio.agentplatform</groupId>
+      <artifactId>agent-platform-runtime</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.example.border</groupId>
+      <artifactId>agentos-spi</artifactId>
+    </dependency>
+
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-web</artifactId>
+    </dependency>
+    <dependency>
+      <!-- Jakarta Bean Validation 的注解与其实现来自这个 starter，web starter 不含它。 -->
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-validation</artifactId>
+    </dependency>
+
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-test</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <pluginManagement>
+      <plugins>
+        <plugin>
+          <groupId>org.apache.maven.plugins</groupId>
+          <artifactId>maven-compiler-plugin</artifactId>
+          <version>${maven.compiler.plugin.version}</version>
+          <configuration>
+            <release>${maven.compiler.release}</release>
+            <parameters>true</parameters>
+          </configuration>
+        </plugin>
+        <plugin>
+          <groupId>org.apache.maven.plugins</groupId>
+          <artifactId>maven-surefire-plugin</artifactId>
+          <version>${surefire.version}</version>
+        </plugin>
+      </plugins>
+    </pluginManagement>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-compiler-plugin</artifactId>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+      </plugin>
+      <plugin>
+        <!-- 打成可执行 jar，端到端脚本与部署都靠它启动。 -->
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-maven-plugin</artifactId>
+        <version>${spring-boot.version}</version>
+        <executions>
+          <execution>
+            <id>repackage-executable-jar</id>
+            <goals>
+              <goal>repackage</goal>
+            </goals>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
+</project>

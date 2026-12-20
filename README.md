@@ -1,0 +1,87 @@
+# Multi-Agent Platform (MAP)
+
+面向开发者的通用多智能体产品。开发者在这里注册智能体、开会话跑轮次、观测链路，
+**不需要理解任何业务本体**。
+
+## 定位与边界
+
+| 层 | 工程 | 职责 |
+|---|---|---|
+| 智能体运行时 | `agent-platform` | 执行内核、会话、记忆、工具、沙箱、技能 |
+| 业务语义层 | `ontology-platform` | 对象、关系、规则、动作、指标 |
+| 语义桥 + 控制面 | `agentos-platform` | 本体与智能体之间的桥接、企业控制面 |
+| **开发者产品** | **本工程** | 注册、编排、调试、评测、发布、观测 |
+
+本工程**不引用** `ontology-platform`。本体如需接入，作为可选插件实现（见
+`docs/adr/0003-ontology-as-optional-plugin.md`）。A2A / A2UI 契约直接依赖
+`agentos-spi`，不复制代码（见 `docs/adr/0001-independent-product-repository.md`）。
+
+## 快速开始
+
+```bash
+# 构建（需要 JDK 21）
+mvn -q clean package
+
+# 启动
+java -jar target/multi-agent-platform-0.1.0-SNAPSHOT.jar
+
+# 端到端验证（服务已启动时）
+node scripts/verify-e2e.js
+```
+
+开发期凭证（`src/main/resources/application.yaml`）：
+
+| API Key | 租户 |
+|---|---|
+| `dev-tenant-a-key` | `tenant-a` |
+| `dev-tenant-b-key` | `tenant-b` |
+
+## API 一览
+
+完整契约见 [`docs/api/openapi.md`](docs/api/openapi.md)。基础路径 `/api/v1`。
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/agents` | 创建定义并产生版本 1 |
+| GET | `/agents` | 分页列出 |
+| GET | `/agents/{id}` | 读取定义 |
+| POST | `/agents/{id}/versions` | 追加不可变版本 |
+| GET | `/agents/{id}/versions/{n}` | 读取指定版本 |
+| POST | `/sessions` | 创建会话（绑定版本） |
+| POST | `/sessions/{id}/turns` | 执行一轮 |
+| GET | `/sessions/{id}/events` | 读取事件 |
+| POST | `/sessions/{id}/terminate` | 终止（幂等） |
+| GET | `/capabilities` | 已启用的可选能力 |
+| GET | `/healthz` `/ready` `/metrics` | 可观测性（免鉴权） |
+
+### 示例
+
+```bash
+curl -X POST http://localhost:8080/api/v1/agents \
+  -H "X-API-Key: dev-tenant-a-key" -H "Content-Type: application/json" \
+  -d '{"name":"code-reviewer","instruction":"review strictly"}'
+```
+
+## 设计要点
+
+- **租户由服务端推导**：只认 `X-API-Key`，请求里的 `tenantId` 一律忽略。
+- **版本不可变**：会话绑定具体版本号，发布新版本不改变在跑的会话。
+- **跨租户一律 404**：不返回 403，避免泄露资源是否存在。
+- **分层强制**：`domain` 是纯 Java，`api` 不得直接依赖 `infrastructure`，由
+  `ArchitectureGuardTest` 实际断言。
+- **指标标签有界**：只用路由模板与结果枚举，用户输入不进入标签。
+
+## 阶段 0 已知限制
+
+- 内存存储，进程重启后数据丢失。
+- 静态 API key，无认证服务。
+- 桩模型（`deterministic-stub`），未接真实模型。
+- 无前端界面，只有 API 契约。
+- 尚无发布中心、评测、分布式追踪。
+
+## 测试
+
+```bash
+mvn -B test          # 单元 + Web 层测试
+node scripts/verify-e2e.js   # 真实端口端到端（需先启动服务）
+```

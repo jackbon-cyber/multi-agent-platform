@@ -1,0 +1,16 @@
+# d:\myproject\multi-agent-platform\src\main\resources\application.yaml
+# 阶段 0 配置。租户通过 API key 静态映射，正式身份提供方接入后由 resolver 实现替换。
+server:
+  port: 8080
+
+map:
+  tenants:
+    api-keys:
+      # 开发用默认 key，生产部署必须通过环境变量覆盖。
+      dev-tenant-a-key: tenant-a
+      dev-tenant-b-key: tenant-b
+
+logging:
+  pattern:
+    # 把请求标识打进每行日志，出错时凭响应头即可定位。
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%X{requestId:-}] %logger{36} - %msg%n"
