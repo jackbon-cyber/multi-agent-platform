@@ -100,7 +100,11 @@ class AgentDefinitionRepositoryContractTest {
         jdbcTemplate.execute("DELETE FROM agent_definition");
     }
 
-    private static Stream<Arguments> implementations() {
+    /**
+     * 必须是实例方法：JUnit 为每个参数化调用创建新测试实例，
+     * 因此每次都会得到全新的内存仓储；PostgreSQL 容器只启动一次。
+     */
+    private Stream<Arguments> implementations() {
         return Stream.of(
                 Arguments.of("in-memory", new InMemoryAgentDefinitionRepository()),
                 Arguments.of("jdbc", new JdbcAgentDefinitionRepository(jdbcTemplate))
