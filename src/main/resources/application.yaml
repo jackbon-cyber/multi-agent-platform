@@ -9,8 +9,18 @@ map:
       # 开发用默认 key，生产部署必须通过环境变量覆盖。
       dev-tenant-a-key: tenant-a
       dev-tenant-b-key: tenant-b
+  persistence:
+    enabled: ${MAP_PERSISTENCE_ENABLED:false}
 
 logging:
   pattern:
     # 把请求标识打进每行日志，出错时凭响应头即可定位。
     console: "%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%X{requestId:-}] %logger{36} - %msg%n"
+
+spring:
+  datasource:
+    url: ${MAP_DB_URL:jdbc:postgresql://localhost:5432/map}
+    username: ${MAP_DB_USERNAME:map}
+    password: ${MAP_DB_PASSWORD:map}
+  flyway:
+    enabled: ${map.persistence.enabled}
