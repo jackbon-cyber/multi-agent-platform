@@ -206,8 +206,8 @@ class SessionControllerTest {
         TurnExecutor blocking = request -> {
             firstTurnStarted.countDown();
             try {
-                // 不带超时：本机负载高时 10 秒可能不够，等待被提前放行会导致"第二轮没有再被拒绝"的假失败。
-                releaseFirstTurn.await();
+                // 长超时而非无超时：本机负载高时 10 秒不够，但无超时会在闩锁异常时让构建永久挂起。
+                releaseFirstTurn.await(5, TimeUnit.MINUTES);
             } catch (InterruptedException exception) {
                 Thread.currentThread().interrupt();
             }
@@ -266,8 +266,8 @@ class SessionControllerTest {
         CountingTurnExecutor counting = new CountingTurnExecutor(request -> {
             firstTurnStarted.countDown();
             try {
-                // 不带超时：放行由 finally 保证，超时反而会制造假失败。
-                releaseFirstTurn.await();
+                // 长超时而非无超时：放行由 finally 保证，但无超时会让构建在闩锁异常时永久挂起。
+                releaseFirstTurn.await(5, TimeUnit.MINUTES);
             } catch (InterruptedException exception) {
                 Thread.currentThread().interrupt();
             }
