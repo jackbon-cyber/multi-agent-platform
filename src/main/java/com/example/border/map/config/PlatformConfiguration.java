@@ -2,8 +2,11 @@
 package com.example.border.map.config;
 
 import com.example.border.map.domain.registry.AgentDefinitionRepository;
+import com.example.border.map.domain.session.AgentSessionRepository;
 import com.example.border.map.infrastructure.registry.InMemoryAgentDefinitionRepository;
 import com.example.border.map.infrastructure.registry.JdbcAgentDefinitionRepository;
+import com.example.border.map.infrastructure.session.InMemoryAgentSessionRepository;
+import com.example.border.map.infrastructure.session.JdbcAgentSessionRepository;
 import java.time.Clock;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -58,5 +61,19 @@ public class PlatformConfiguration {
     @ConditionalOnProperty(name = "map.persistence.enabled", havingValue = "false", matchIfMissing = true)
     public AgentDefinitionRepository inMemoryAgentDefinitionRepository() {
         return new InMemoryAgentDefinitionRepository();
+    }
+
+    /** 持久化开启时提供 JDBC 会话仓储。 */
+    @Bean
+    @ConditionalOnProperty(name = "map.persistence.enabled", havingValue = "true")
+    public AgentSessionRepository jdbcAgentSessionRepository(JdbcTemplate jdbcTemplate, Clock clock) {
+        return new JdbcAgentSessionRepository(jdbcTemplate, clock);
+    }
+
+    /** 持久化关闭（默认）时使用内存会话仓储。 */
+    @Bean
+    @ConditionalOnProperty(name = "map.persistence.enabled", havingValue = "false", matchIfMissing = true)
+    public AgentSessionRepository inMemoryAgentSessionRepository(Clock clock) {
+        return new InMemoryAgentSessionRepository(clock);
     }
 }
