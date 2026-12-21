@@ -206,7 +206,8 @@ class SessionControllerTest {
         TurnExecutor blocking = request -> {
             firstTurnStarted.countDown();
             try {
-                releaseFirstTurn.await(10, TimeUnit.SECONDS);
+                // 不带超时：本机负载高时 10 秒可能不够，等待被提前放行会导致"第二轮没有再被拒绝"的假失败。
+                releaseFirstTurn.await();
             } catch (InterruptedException exception) {
                 Thread.currentThread().interrupt();
             }
@@ -237,6 +238,117 @@ class SessionControllerTest {
             pool.shutdown();
             assertThat(pool.awaitTermination(10, TimeUnit.SECONDS)).isTrue();
         }
+    }
+
+    @Test
+    @DisplayName("已终止会话再次发轮次时不会调用运行时")
+    void terminatedSessionDoesNotInvokeRuntime() throws Exception {
+        CountingTurnExecutor counting = new CountingTurnExecutor(
+                request -> new TurnExecutor.TurnResult("unexpected", "counting"));
+        SessionService service = newService(counting);
+
+        AgentSession session = service.create(new TenantId("tenant-a"), createDefinitionWithVersion("terminated-runtime-agent"), 1);
+        service.terminate(new TenantId("tenant-a"), session.id());
+
+        assertThatThrownBy(() -> service.runTurn(new TenantId("tenant-a"), session.id(), "hello"))
+                .isInstanceOf(PlatformException.class)
+                .extracting(exception -> ((PlatformException) exception).errorCode())
+                .isEqualTo(ErrorCode.SESSION_TERMINATED);
+        assertThat(counting.invocations()).isZero();
+    }
+
+    @Test
+    @DisplayName("并发轮次被拒绝时不会再次调用运行时")
+    void busySessionDoesNotInvokeRuntime() throws Exception {
+        // 第一个轮次被闩锁卡住，第二个轮次必须立刻以 SESSION_BUSY 拒绝，且运行时调用次数仍为 1。
+        CountDownLatch firstTurnStarted = new CountDownLatch(1);
+        CountDownLatch releaseFirstTurn = new CountDownLatch(1);
+        CountingTurnExecutor counting = new CountingTurnExecutor(request -> {
+            firstTurnStarted.countDown();
+            try {
+                // 不带超时：放行由 finally 保证，超时反而会制造假失败。
+                releaseFirstTurn.await();
+            } catch (InterruptedException exception) {
+                Thread.currentThread().interrupt();
+            }
+            return new TurnExecutor.TurnResult("done", "counting");
+        });
+        SessionService service = newService(counting);
+        AgentSession session = service.create(new TenantId("tenant-a"), createDefinitionWithVersion("busy-runtime-agent"), 1);
+
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try {
+            pool.submit(() -> service.runTurn(new TenantId("tenant-a"), session.id(), "first"));
+            assertThat(firstTurnStarted.await(10, TimeUnit.SECONDS)).isTrue();
+
+            assertThatThrownBy(() -> service.runTurn(new TenantId("tenant-a"), session.id(), "second"))
+                    .isInstanceOf(PlatformException.class)
+                    .extracting(exception -> ((PlatformException) exception).errorCode())
+                    .isEqualTo(ErrorCode.SESSION_BUSY);
+            assertThat(counting.invocations()).isEqualTo(1);
+        } finally {
+            releaseFirstTurn.countDown();
+            pool.shutdown();
+            assertThat(pool.awaitTermination(10, TimeUnit.SECONDS)).isTrue();
+        }
+    }
+
+    @Test
+    @DisplayName("运行时抛异常后会话仍可继续使用")
+    void failedTurnReleasesSessionLock() throws Exception {
+        CountingTurnExecutor counting = new CountingTurnExecutor(request -> {
+            if (request.message().equals("boom")) {
+                throw new IllegalStateException("runtime exploded");
+            }
+            return new TurnExecutor.TurnResult("recovered", "counting");
+        });
+        SessionService service = newService(counting);
+        AgentSession session = service.create(new TenantId("tenant-a"), createDefinitionWithVersion("failing-runtime-agent"), 1);
+
+        assertThatThrownBy(() -> service.runTurn(new TenantId("tenant-a"), session.id(), "boom"))
+                .isInstanceOf(IllegalStateException.class);
+
+        // 锁必须在 finally 中释放，否则上一轮的异常会让会话永久卡在 busy。
+        assertThat(service.runTurn(new TenantId("tenant-a"), session.id(), "retry").reply())
+                .isEqualTo("recovered");
+        assertThat(counting.invocations()).isEqualTo(2);
+    }
+
+    private SessionService newService(TurnExecutor turnExecutor) {
+        return new SessionService(sessionRepository,
+                new AgentRegistryService(repository, Clock.systemUTC()), turnExecutor, Clock.systemUTC());
+    }
+
+    /** 记录调用次数的桩：不变量是"没被调用"，必须能数清楚。 */
+    private static final class CountingTurnExecutor implements TurnExecutor {
+
+        private final TurnExecutor delegate;
+        private final java.util.concurrent.atomic.AtomicInteger invocations =
+                new java.util.concurrent.atomic.AtomicInteger();
+
+        private CountingTurnExecutor(TurnExecutor delegate) {
+            this.delegate = delegate;
+        }
+
+        @Override
+        public TurnResult execute(TurnRequest request) {
+            invocations.incrementAndGet();
+            return delegate.execute(request);
+        }
+
+        private int invocations() {
+            return invocations.get();
+        }
+    }
+
+    /** 直接经仓储创建定义与版本 1，返回定义标识，便于绕过 Web 层直接驱动服务。 */
+    private String createDefinitionWithVersion(String name) {
+        String uniqueName = name + "-" + NAME_SEQUENCE.incrementAndGet();
+        AgentDefinition definition = repository.save(new AgentDefinition("def-" + uniqueName, new TenantId("tenant-a"),
+                uniqueName, null, java.time.Instant.now(), java.time.Instant.now()));
+        repository.saveVersion(new AgentVersion("version-" + uniqueName, definition.id(), new TenantId("tenant-a"), 1,
+                "instruction", java.time.Instant.now()));
+        return definition.id();
     }
 
     private String createDefinition(String name) throws Exception {
