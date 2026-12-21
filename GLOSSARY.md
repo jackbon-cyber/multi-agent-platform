@@ -33,6 +33,9 @@
 | **Evaluation（评测）** | 对智能体或编排结果的可重复打分：数据集 + 判定器 + 报告。 |
 | **Trace（链路）** | 一次请求跨智能体、跨工具调用的完整调用记录。 |
 | **Workbench（控制台）** | 开发者使用的 Web 界面。 |
+| **Runtime Adapter（运行时适配器）** | 把上游 `AgentRuntime` 收窄为本工程 `TurnExecutor` 语义的适配类。上游签名变化只影响它。 |
+| **Persistent Repository（持久化仓储）** | 以 PostgreSQL 实现的本工程仓储，替代 `InMemory*` 实现；接口不变，租户与版本语义由本工程定义。 |
+| **Storage Migration（存储迁移）** | Flyway 管理的数据库 schema 变更脚本。 |
 
 ## 命名规约
 
