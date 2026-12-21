@@ -15,26 +15,17 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
-import java.util.stream.Stream;
-import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.MethodSource;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.junit.jupiter.api.Test;
 
 /**
- * 定义与版本仓储的共享契约测试。
+ * 定义与版本仓储的内存实现契约测试。
  *
- * <p>同一套断言分别跑内存实现与 JDBC 实现：只有两条分支都通过，才能说换存储没有破坏
- * 租户隔离、版本不可变与游标分页这些对外承诺。游标在这里显式断言为与内存实现相同的
- * Base64URL 编码，避免两套实现各自"合法"却无法混用。</p>
+ * <p>JDBC 分支单独放在 {@code JdbcAgentDefinitionRepositoryContractTest} 中并由环境变量显式启用：
+ * 当前环境的 Docker 客户端存在但 daemon 不可用，Testcontainers 类一旦被加载就会探测 Docker，
+ * 混在同一个类里会让无 Docker 的机器连内存分支都跑不起来。</p>
  */
-@DisplayName("智能体定义仓储契约")
+@DisplayName("智能体定义仓储契约（内存实现）")
 class AgentDefinitionRepositoryContractTest {
 
     private static final TenantId TENANT_A = new TenantId("tenant-a");
@@ -42,89 +33,24 @@ class AgentDefinitionRepositoryContractTest {
     private static final Instant NOW = Instant.parse("2026-12-20T00:00:00Z");
     private static final int PAGE_SIZE = 2;
 
-    private static PostgreSQLContainer<?> postgres;
-    private static JdbcTemplate jdbcTemplate;
-
-    private AgentDefinitionRepository repository;
-
-    @BeforeAll
-    static void startPostgres() {
-        postgres = new PostgreSQLContainer<>("postgres:16-alpine")
-                .withDatabaseName("map_contract")
-                .withUsername("map")
-                .withPassword("map");
-        postgres.start();
-        DriverManagerDataSource dataSource = new DriverManagerDataSource(
-                postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
-        jdbcTemplate = new JdbcTemplate(dataSource);
-        jdbcTemplate.execute("""
-                CREATE TABLE agent_definition (
-                    id           VARCHAR(64)  PRIMARY KEY,
-                    tenant_id    VARCHAR(64)  NOT NULL,
-                    name         VARCHAR(200) NOT NULL,
-                    description  VARCHAR(2000),
-                    created_at   TIMESTAMPTZ  NOT NULL,
-                    updated_at   TIMESTAMPTZ  NOT NULL,
-                    CONSTRAINT uq_agent_definition_tenant_name UNIQUE (tenant_id, name)
-                )
-                """);
-        jdbcTemplate.execute("CREATE INDEX idx_agent_definition_tenant ON agent_definition (tenant_id, id)");
-        jdbcTemplate.execute("""
-                CREATE TABLE agent_version (
-                    definition_id  VARCHAR(64)  NOT NULL REFERENCES agent_definition (id),
-                    tenant_id      VARCHAR(64)  NOT NULL,
-                    version_number INTEGER      NOT NULL,
-                    instruction    TEXT         NOT NULL,
-                    created_at     TIMESTAMPTZ  NOT NULL,
-                    PRIMARY KEY (definition_id, version_number)
-                )
-                """);
+    private AgentDefinitionRepository newRepository() {
+        return new InMemoryAgentDefinitionRepository();
     }
 
-    @AfterAll
-    static void stopPostgres() {
-        if (postgres != null) {
-            postgres.stop();
-        }
-    }
-
-    /**
-     * 每个用例使用干净的存储，避免参数化分支之间互相污染。
-     *
-     * <p>这里不跑 Flyway：契约测试只关心仓储 SQL 与端口语义，表结构与迁移脚本由
-     * Task 3 的迁移测试负责；但本测试建表语句与迁移脚本保持一致。</p>
-     */
-    @BeforeEach
-    void setUp() {
-        jdbcTemplate.execute("DELETE FROM agent_version");
-        jdbcTemplate.execute("DELETE FROM agent_definition");
-    }
-
-    /**
-     * 必须是实例方法：JUnit 为每个参数化调用创建新测试实例，
-     * 因此每次都会得到全新的内存仓储；PostgreSQL 容器只启动一次。
-     */
-    private Stream<Arguments> implementations() {
-        return Stream.of(
-                Arguments.of("in-memory", new InMemoryAgentDefinitionRepository()),
-                Arguments.of("jdbc", new JdbcAgentDefinitionRepository(jdbcTemplate))
-        );
-    }
-
-    @ParameterizedTest(name = "{0}")
-    @MethodSource("implementations")
+    @Test
     @DisplayName("定义按租户隔离")
-    void definitionIsTenantScoped(String adapterName, AgentDefinitionRepository repository) {
+    void definitionIsTenantScoped() {
+        AgentDefinitionRepository repository = newRepository();
         AgentDefinition saved = repository.save(definition("def-1", TENANT_A, "alpha"));
 
         assertThat(repository.findById(TENANT_B, saved.id())).isEmpty();
         assertThat(repository.findById(TENANT_A, saved.id())).isPresent();
     }
 
-    @ParameterizedTest(name = "{0}")
-    @MethodSource("implementations")
+    @Test
     @DisplayName("同租户重名被拒绝并映射为平台错误码")
-    void duplicateNameInSameTenantIsRejected(String adapterName, AgentDefinitionRepository repository) {
+    void duplicateNameInSameTenantIsRejected() {
+        AgentDefinitionRepository repository = newRepository();
         repository.save(definition("def-1", TENANT_A, "alpha"));
 
         assertThatThrownBy(() -> repository.save(definition("def-2", TENANT_A, "alpha")))
@@ -133,19 +59,19 @@ class AgentDefinitionRepositoryContractTest {
                 .isEqualTo(ErrorCode.DUPLICATE_AGENT_NAME);
     }
 
-    @ParameterizedTest(name = "{0}")
-    @MethodSource("implementations")
+    @Test
     @DisplayName("不同租户允许同名定义")
-    void duplicateNameInOtherTenantIsAllowed(String adapterName, AgentDefinitionRepository repository) {
+    void duplicateNameInOtherTenantIsAllowed() {
+        AgentDefinitionRepository repository = newRepository();
         repository.save(definition("def-1", TENANT_A, "alpha"));
 
         assertThat(repository.save(definition("def-2", TENANT_B, "alpha")).id()).isEqualTo("def-2");
     }
 
-    @ParameterizedTest(name = "{0}")
-    @MethodSource("implementations")
+    @Test
     @DisplayName("版本不可变：同号二次写入失败且旧内容不变")
-    void versionIsImmutable(String adapterName, AgentDefinitionRepository repository) {
+    void versionIsImmutable() {
+        AgentDefinitionRepository repository = newRepository();
         repository.save(definition("def-1", TENANT_A, "alpha"));
         AgentVersion first = version("v-1", "def-1", TENANT_A, 1, "instruction v1");
         repository.saveVersion(first);
@@ -158,10 +84,10 @@ class AgentDefinitionRepositoryContractTest {
                 .isEqualTo("instruction v1");
     }
 
-    @ParameterizedTest(name = "{0}")
-    @MethodSource("implementations")
+    @Test
     @DisplayName("版本号单调递增且跨租户读版本不可见")
-    void versionNumbersIncreaseAndStayTenantScoped(String adapterName, AgentDefinitionRepository repository) {
+    void versionNumbersIncreaseAndStayTenantScoped() {
+        AgentDefinitionRepository repository = newRepository();
         repository.save(definition("def-1", TENANT_A, "alpha"));
         assertThat(repository.nextVersionNumber(TENANT_A, "def-1")).isEqualTo(1);
         repository.saveVersion(version("v-1", "def-1", TENANT_A, 1, "instruction v1"));
@@ -173,10 +99,10 @@ class AgentDefinitionRepositoryContractTest {
                 .isEqualTo("instruction v2");
     }
 
-    @ParameterizedTest(name = "{0}")
-    @MethodSource("implementations")
+    @Test
     @DisplayName("游标按租户编码，分页不重不漏")
-    void cursorPaginationIsTenantScopedAndComplete(String adapterName, AgentDefinitionRepository repository) {
+    void cursorPaginationIsTenantScopedAndComplete() {
+        AgentDefinitionRepository repository = newRepository();
         List<String> expected = new ArrayList<>();
         for (int index = 0; index < 5; index++) {
             String id = "def-" + index;
@@ -206,10 +132,10 @@ class AgentDefinitionRepositoryContractTest {
         assertThat(seen).containsExactlyElementsOf(expected);
     }
 
-    @ParameterizedTest(name = "{0}")
-    @MethodSource("implementations")
+    @Test
     @DisplayName("其他租户的游标被拒绝")
-    void cursorFromOtherTenantIsRejected(String adapterName, AgentDefinitionRepository repository) {
+    void cursorFromOtherTenantIsRejected() {
+        AgentDefinitionRepository repository = newRepository();
         repository.save(definition("def-1", TENANT_A, "alpha"));
 
         String foreignCursor = encodeCursor(TENANT_B, "def-1");
@@ -226,7 +152,7 @@ class AgentDefinitionRepositoryContractTest {
         return new AgentVersion(id, definitionId, tenantId, versionNumber, instruction, NOW);
     }
 
-    private static String encodeCursor(TenantId tenantId, String lastId) {
+    static String encodeCursor(TenantId tenantId, String lastId) {
         String raw = tenantId.value() + "|" + lastId;
         return Base64.getUrlEncoder().withoutPadding()
                 .encodeToString(raw.getBytes(java.nio.charset.StandardCharsets.UTF_8));
