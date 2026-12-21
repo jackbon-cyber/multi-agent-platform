@@ -17,8 +17,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
-import org.springframework.stereotype.Repository;
 
 /**
  * 内存实现，用于阶段 0 先验证契约。
@@ -28,8 +26,6 @@ import org.springframework.stereotype.Repository;
  *
  * <p>数据不持久化，进程重启即丢失；这是 ADR-0004 明确接受的阶段 0 限制。</p>
  */
-@Repository
-@ConditionalOnMissingBean(AgentDefinitionRepository.class)
 public class InMemoryAgentDefinitionRepository implements AgentDefinitionRepository {
 
     private static final String KEY_SEPARATOR = "|";

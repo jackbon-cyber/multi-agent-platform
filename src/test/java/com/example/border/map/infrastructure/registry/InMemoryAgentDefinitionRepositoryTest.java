@@ -4,11 +4,13 @@ package com.example.border.map.infrastructure.registry;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.example.border.map.application.error.PlatformException;
 import com.example.border.map.domain.registry.AgentDefinition;
 import com.example.border.map.domain.registry.AgentVersion;
 import com.example.border.map.domain.registry.AgentDefinitionRepository;
 import com.example.border.map.domain.shared.PageResult;
 import com.example.border.map.domain.shared.TenantId;
+import com.example.border.map.shared.error.ErrorCode;
 import java.time.Instant;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -62,7 +64,9 @@ class InMemoryAgentDefinitionRepositoryTest {
         repository.save(definition("def-1", TENANT_A, "code-reviewer"));
 
         assertThatThrownBy(() -> repository.save(definition("def-2", TENANT_A, "code-reviewer")))
-                .isInstanceOf(IllegalStateException.class);
+                .isInstanceOf(PlatformException.class)
+                .extracting(exception -> ((PlatformException) exception).errorCode())
+                .isEqualTo(ErrorCode.DUPLICATE_AGENT_NAME);
 
         assertThat(repository.save(definition("def-3", TENANT_B, "code-reviewer")).id()).isEqualTo("def-3");
     }

@@ -2,6 +2,7 @@
 package com.example.border.map.config;
 
 import com.example.border.map.domain.registry.AgentDefinitionRepository;
+import com.example.border.map.infrastructure.registry.InMemoryAgentDefinitionRepository;
 import com.example.border.map.infrastructure.registry.JdbcAgentDefinitionRepository;
 import java.time.Clock;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -43,5 +44,19 @@ public class PlatformConfiguration {
     @ConditionalOnProperty(name = "map.persistence.enabled", havingValue = "true")
     public AgentDefinitionRepository jdbcAgentDefinitionRepository(JdbcTemplate jdbcTemplate) {
         return new JdbcAgentDefinitionRepository(jdbcTemplate);
+    }
+
+    /**
+     * 持久化关闭（默认）时使用内存实现。
+     *
+     * <p>两个互斥 bean 都在同一个配置类里声明：把它们分别放在组件扫描类与配置类上
+     * 会让条件判断受扫描顺序影响，默认关闭时可能出现两个 bean 都不存在的启动失败。</p>
+     *
+     * @return 内存定义仓储
+     */
+    @Bean
+    @ConditionalOnProperty(name = "map.persistence.enabled", havingValue = "false", matchIfMissing = true)
+    public AgentDefinitionRepository inMemoryAgentDefinitionRepository() {
+        return new InMemoryAgentDefinitionRepository();
     }
 }
