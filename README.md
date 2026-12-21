@@ -88,9 +88,30 @@ curl -X POST http://localhost:8080/api/v1/agents \
   `ArchitectureGuardTest` 实际断言。
 - **指标标签有界**：只用路由模板与结果枚举，用户输入不进入标签。
 
+## 持久化（PostgreSQL）
+
+默认使用内存存储，进程重启后数据丢失。启用持久化：
+
+```bash
+export MAP_PERSISTENCE_ENABLED=true
+export MAP_DB_URL=jdbc:postgresql://localhost:5432/map
+export MAP_DB_USERNAME=map
+export MAP_DB_PASSWORD=map
+mvn spring-boot:run   # Flyway 自动执行 V1__create_agent_tables.sql
+```
+
+切回内存模式：取消 `MAP_PERSISTENCE_ENABLED`（或设为 `false`）即可，两个仓储通过
+`@ConditionalOnProperty` 互斥装配，不需要改代码。
+
+迁移验证测试（需真实 PostgreSQL，可用 `MAP_TEST_DB_URL` 指向外部数据库）：
+
+```bash
+MAP_TESTCONTAINERS=true MAP_TEST_DB_URL=jdbc:postgresql://localhost:5432/map_contract \
+  mvn -Dtest=JdbcAgentDefinitionRepositoryContractTest,JdbcAgentSessionRepositoryContractTest,RestartDurabilityTest test
+```
+
 ## 阶段 0 已知限制
 
-- 内存存储，进程重启后数据丢失。
 - 静态 API key，无认证服务。
 - 桩模型（`deterministic-stub`），未接真实模型。
 - 无前端界面，只有 API 契约。

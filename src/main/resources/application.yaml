@@ -24,3 +24,7 @@ spring:
     password: ${MAP_DB_PASSWORD:map}
   flyway:
     enabled: ${map.persistence.enabled}
+    # 隔离上游 agent-platform-adapter 自带的 V1 迁移，避免版本号冲突与 pgvector 依赖。
+    locations: classpath:db/platform-migration
+    # 兼容已有业务表但没有 flyway_schema_history 的开发/测试库；生产空库不受影响。
+    baseline-on-migrate: true
