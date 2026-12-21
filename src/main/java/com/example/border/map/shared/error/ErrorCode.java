@@ -36,6 +36,9 @@ public enum ErrorCode {
     /** 可选能力（如语义上下文插件）在本部署中未启用。 */
     CAPABILITY_NOT_ENABLED(501),
 
+    /** 上游运行时执行轮次失败（抛异常或返回 success=false）。 */
+    RUNTIME_EXECUTION_FAILED(500),
+
     /** 未预期异常；响应中不包含任何内部细节。 */
     INTERNAL_ERROR(500);
 

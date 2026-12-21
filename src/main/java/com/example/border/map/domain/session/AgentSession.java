@@ -83,4 +83,25 @@ public final class AgentSession {
     public boolean active() {
         return state == SessionState.ACTIVE;
     }
+
+    @Override
+    public boolean equals(Object other) {
+        if (this == other) {
+            return true;
+        }
+        if (!(other instanceof AgentSession that)) {
+            return false;
+        }
+        return versionNumber == that.versionNumber
+                && Objects.equals(id, that.id)
+                && Objects.equals(tenantId, that.tenantId)
+                && Objects.equals(definitionId, that.definitionId)
+                && Objects.equals(createdAt, that.createdAt)
+                && state == that.state;
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(id, tenantId, definitionId, versionNumber, createdAt, state);
+    }
 }

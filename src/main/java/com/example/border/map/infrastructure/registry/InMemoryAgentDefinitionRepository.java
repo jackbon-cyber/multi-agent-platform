@@ -1,11 +1,13 @@
 // d:\myproject\multi-agent-platform\src\main\java\com\example\border\map\infrastructure\registry\InMemoryAgentDefinitionRepository.java
 package com.example.border.map.infrastructure.registry;
 
+import com.example.border.map.application.error.PlatformException;
 import com.example.border.map.domain.registry.AgentDefinition;
 import com.example.border.map.domain.registry.AgentDefinitionRepository;
 import com.example.border.map.domain.registry.AgentVersion;
 import com.example.border.map.domain.shared.PageResult;
 import com.example.border.map.domain.shared.TenantId;
+import com.example.border.map.shared.error.ErrorCode;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -15,7 +17,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
-import org.springframework.stereotype.Repository;
 
 /**
  * 内存实现，用于阶段 0 先验证契约。
@@ -25,7 +26,6 @@ import org.springframework.stereotype.Repository;
  *
  * <p>数据不持久化，进程重启即丢失；这是 ADR-0004 明确接受的阶段 0 限制。</p>
  */
-@Repository
 public class InMemoryAgentDefinitionRepository implements AgentDefinitionRepository {
 
     private static final String KEY_SEPARATOR = "|";
@@ -39,7 +39,9 @@ public class InMemoryAgentDefinitionRepository implements AgentDefinitionReposit
         String nameKey = nameKey(definition.tenantId(), definition.name());
         String existingId = idByName.putIfAbsent(nameKey, definition.id());
         if (existingId != null && !existingId.equals(definition.id())) {
-            throw new IllegalStateException("agent definition name already exists in tenant: " + definition.name());
+            // 并发下服务层的前置检查挡不住重名，仓储必须自己归一为平台错误码。
+            throw new PlatformException(ErrorCode.DUPLICATE_AGENT_NAME,
+                    "agent definition name already exists in tenant: " + definition.name());
         }
         definitionsById.put(resourceKey(definition.tenantId(), definition.id()), definition);
         return definition;

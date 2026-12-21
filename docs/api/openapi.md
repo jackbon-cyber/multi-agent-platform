@@ -40,6 +40,7 @@ components:
             - SESSION_TERMINATED
             - IDEMPOTENCY_KEY_REUSED
             - CAPABILITY_NOT_ENABLED
+            - RUNTIME_EXECUTION_FAILED
             - INTERNAL_ERROR
         message:
           type: string
