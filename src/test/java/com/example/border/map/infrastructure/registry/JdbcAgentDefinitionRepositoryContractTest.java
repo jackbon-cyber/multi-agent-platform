@@ -45,14 +45,29 @@ class JdbcAgentDefinitionRepositoryContractTest {
 
     @BeforeAll
     static void startPostgres() {
-        postgres = new PostgreSQLContainer<>("postgres:16-alpine")
-                .withDatabaseName("map_contract")
-                .withUsername("map")
-                .withPassword("map");
-        postgres.start();
-        DriverManagerDataSource dataSource = new DriverManagerDataSource(
-                postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+        String externalUrl = System.getenv("MAP_TEST_DB_URL");
+        String url;
+        String username;
+        String password;
+        if (externalUrl != null && !externalUrl.isBlank()) {
+            // 本机 Testcontainers 无法探测 Docker Desktop 时使用外部已启动的 PostgreSQL。
+            url = externalUrl;
+            username = System.getenv().getOrDefault("MAP_TEST_DB_USER", "map");
+            password = System.getenv().getOrDefault("MAP_TEST_DB_PASSWORD", "map");
+        } else {
+            postgres = new PostgreSQLContainer<>("postgres:16-alpine")
+                    .withDatabaseName("map_contract")
+                    .withUsername("map")
+                    .withPassword("map");
+            postgres.start();
+            url = postgres.getJdbcUrl();
+            username = postgres.getUsername();
+            password = postgres.getPassword();
+        }
+        DriverManagerDataSource dataSource = new DriverManagerDataSource(url, username, password);
         jdbcTemplate = new JdbcTemplate(dataSource);
+        jdbcTemplate.execute("DROP TABLE IF EXISTS agent_version");
+        jdbcTemplate.execute("DROP TABLE IF EXISTS agent_definition");
         jdbcTemplate.execute("""
                 CREATE TABLE agent_definition (
                     id           VARCHAR(64)  PRIMARY KEY,
