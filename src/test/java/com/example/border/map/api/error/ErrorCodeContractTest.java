@@ -33,6 +33,7 @@ class ErrorCodeContractTest {
                 "SESSION_TERMINATED",
                 "IDEMPOTENCY_KEY_REUSED",
                 "CAPABILITY_NOT_ENABLED",
+                "RUNTIME_EXECUTION_FAILED",
                 "INTERNAL_ERROR");
 
         for (ErrorCode code : ErrorCode.values()) {
@@ -48,5 +49,11 @@ class ErrorCodeContractTest {
                 .doesNotContain("FORBIDDEN");
         assertThat(ErrorCode.AGENT_NOT_FOUND.httpStatus()).isEqualTo(404);
         assertThat(ErrorCode.SESSION_NOT_FOUND.httpStatus()).isEqualTo(404);
+    }
+
+    @Test
+    @DisplayName("运行时执行失败映射为 500")
+    void runtimeExecutionFailureIsServerError() {
+        assertThat(ErrorCode.RUNTIME_EXECUTION_FAILED.httpStatus()).isEqualTo(500);
     }
 }
