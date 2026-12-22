@@ -215,6 +215,31 @@ async function main() {
       `${strategy} 编排运行完成且含两个子任务`,
       JSON.stringify(run.body)
     );
+    const readRun = await request(
+      "GET",
+      `/api/v1/orchestration/runs/${run.body.runId}`,
+      undefined,
+      { "X-API-Key": API_KEY }
+    );
+    check(
+      readRun.status === 200 && readRun.body.status === "COMPLETED",
+      `${strategy} 运行可按标识查询`,
+      JSON.stringify(readRun.body)
+    );
+    const crossTenantRunRead = await request(
+      "GET",
+      `/api/v1/orchestration/runs/${run.body.runId}`,
+      undefined,
+      { "X-API-Key": OTHER_TENANT_KEY }
+    );
+    check(crossTenantRunRead.status === 404, `${strategy} 跨租户读取运行返回 404`, crossTenantRunRead.status);
+    const cancelRun = await request(
+      "POST",
+      `/api/v1/orchestration/runs/${run.body.runId}/cancel`,
+      undefined,
+      { "X-API-Key": API_KEY }
+    );
+    check(cancelRun.status === 200, `${strategy} 已完成运行取消幂等`, cancelRun.status);
     const runEvents = await request(
       "GET",
       `/api/v1/sessions/${orchestrationSessionId}/events`,

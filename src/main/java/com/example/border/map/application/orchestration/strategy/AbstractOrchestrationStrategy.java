@@ -29,6 +29,17 @@ abstract class AbstractOrchestrationStrategy implements OrchestrationStrategy {
         writer.append(request.tenantId(), request.sessionId(), type, content);
     }
 
+    /** 根据结果类型选择完成事件；超时/取消/正常完成必须区分。 */
+    protected SessionEventType completionEvent(SubTaskOutcome outcome) {
+        if (outcome.timedOut()) {
+            return SessionEventType.SUBTASK_TIMED_OUT;
+        }
+        if (outcome.cancelled()) {
+            return SessionEventType.SUBTASK_CANCELLED;
+        }
+        return SessionEventType.SUBTASK_COMPLETED;
+    }
+
     /** 构造一次运行的聚合结果并写入汇合事件。 */
     protected OrchestrationRun finish(
             OrchestrationRequest request,

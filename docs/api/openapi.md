@@ -24,6 +24,25 @@ components:
       name: X-API-Key
 
   schemas:
+    OrchestrationRun:
+      type: object
+      properties:
+        runId: { type: string }
+        sessionId: { type: string }
+        strategy: { type: string }
+        status: { type: string, enum: [CREATED, RUNNING, COMPLETED, FAILED, CANCELLED] }
+        outcomes:
+          type: array
+          items:
+            type: object
+            properties:
+              taskId: { type: string }
+              output: { type: string }
+              timedOut: { type: boolean }
+              cancelled: { type: boolean }
+        aggregatedOutput: { type: string }
+        createdAt: { type: string, format: date-time }
+
     ErrorResponse:
       type: object
       required: [code, message, requestId]
@@ -266,6 +285,73 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Session' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /api/v1/orchestration/strategies:
+    get:
+      summary: 列出可用编排策略
+      responses:
+        '200':
+          description: 策略标识
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  strategies:
+                    type: array
+                    items: { type: string, enum: [SEQUENTIAL, PARALLEL, HANDOFF] }
+
+  /api/v1/sessions/{id}/orchestration/runs:
+    post:
+      summary: 执行一次编排运行
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [definitionId, versionNumber, strategy, input]
+              properties:
+                definitionId: { type: string }
+                versionNumber: { type: integer }
+                strategy: { type: string, enum: [SEQUENTIAL, PARALLEL, HANDOFF] }
+                input: { type: string, description: 按行拆分为子任务 }
+      responses:
+        '200':
+          description: 运行聚合结果
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrchestrationRun' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /api/v1/orchestration/runs/{runId}:
+    get:
+      summary: 查询运行状态与聚合结果
+      parameters:
+        - { name: runId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 运行聚合结果
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrchestrationRun' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /api/v1/orchestration/runs/{runId}/cancel:
+    post:
+      summary: 取消运行（已完成运行为幂等空操作）
+      parameters:
+        - { name: runId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 运行聚合结果
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrchestrationRun' }
         '404': { $ref: '#/components/responses/Error' }
 
   /api/v1/capabilities:

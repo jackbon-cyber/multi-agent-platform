@@ -15,7 +15,7 @@ import com.example.border.map.infrastructure.registry.InMemoryAgentDefinitionRep
 import com.example.border.map.infrastructure.registry.JdbcAgentDefinitionRepository;
 import com.example.border.map.infrastructure.session.InMemoryAgentSessionRepository;
 import com.example.border.map.infrastructure.session.JdbcAgentSessionRepository;
-import io.github.itaudio.agentplatform.adapter.orchestration.subagent.FallbackSubAgentExecutor;
+import io.github.itaudio.agentplatform.adapter.orchestration.subagent.InProcessSubAgentExecutor;
 import io.github.itaudio.agentplatform.spi.orchestration.SubAgentExecutorPort;
 import java.time.Clock;
 import java.util.EnumMap;
@@ -97,10 +97,10 @@ public class PlatformConfiguration {
         return new SessionOrchestrationEventWriter(sessions);
     }
 
-    /** 上游执行器默认使用进程内兜底实现，可按需替换为真实逻辑执行器。 */
+    /** 上游执行器：用进程内确定性逻辑回显子任务指令，不伪装成真实模型输出。 */
     @Bean
     public SubAgentExecutorPort subAgentExecutorPort() {
-        return new FallbackSubAgentExecutor();
+        return new InProcessSubAgentExecutor(request -> request.instruction());
     }
 
     /** 平台侧子任务执行端口，隔离上游类型。 */

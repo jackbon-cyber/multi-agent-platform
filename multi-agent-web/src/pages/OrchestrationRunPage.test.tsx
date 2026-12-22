@@ -27,6 +27,7 @@ describe("编排运行页", () => {
         items: [{ id: "def-1", name: "agent-a", description: null, createdAt: "t", updatedAt: "t" }],
         nextCursor: null,
       }))
+      .mockResolvedValueOnce(jsonResponse({ strategies: ["SEQUENTIAL", "PARALLEL", "HANDOFF"] }))
       .mockResolvedValueOnce(jsonResponse({
         id: "sess-1", definitionId: "def-1", versionNumber: 1, state: "ACTIVE", createdAt: "t",
       }, 201))

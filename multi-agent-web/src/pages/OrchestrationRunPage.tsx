@@ -11,14 +11,12 @@ import type {
 } from "../api/types";
 
 const { Text } = Typography;
-const STRATEGY_OPTIONS = ["SEQUENTIAL", "PARALLEL", "HANDOFF"].map((value) => ({
-  value,
-  label: value,
-}));
+const STRATEGY_OPTIONS: OrchestrationStrategy[] = ["SEQUENTIAL", "PARALLEL", "HANDOFF"];
 
 /** 编排运行页：创建会话、选择策略、按行输入任务并查看聚合结果与事件。 */
 export function OrchestrationRunPage() {
   const [agents, setAgents] = useState<AgentDefinition[]>([]);
+  const [strategies, setStrategies] = useState<OrchestrationStrategy[]>(STRATEGY_OPTIONS);
   const [definitionId, setDefinitionId] = useState("");
   const [session, setSession] = useState<Session | null>(null);
   const [strategy, setStrategy] = useState<OrchestrationStrategy>("SEQUENTIAL");
@@ -34,6 +32,12 @@ export function OrchestrationRunPage() {
         setAgents(result.data.items);
       } else {
         setError(result.error.message);
+      }
+    });
+    // 策略目录来自后端；新增策略无需改前端。
+    void api.listStrategies().then((result) => {
+      if (result.ok && result.data.strategies) {
+        setStrategies(result.data.strategies);
       }
     });
   }, []);
@@ -92,7 +96,7 @@ export function OrchestrationRunPage() {
             aria-label="编排策略"
             value={strategy}
             onChange={setStrategy}
-            options={STRATEGY_OPTIONS}
+            options={strategies.map((value) => ({ value, label: value }))}
             style={{ width: 200 }}
           />
         </div>

@@ -20,12 +20,14 @@ test("编排主路径：并行策略运行并观察事件", async ({ page }) => 
   await page.getByTitle(uniqueName).click();
   await page.getByRole("button", { name: "创建会话" }).click();
 
-  await page.getByRole("combobox", { name: "编排策略" }).click();
-  await page.getByTitle("PARALLEL").click();
+  // 用键盘选择：下拉浮层在 antd 中可能位于视口外，鼠标点击不稳定。
+  await page.getByRole("combobox", { name: "编排策略" }).press("ArrowDown");
+  await page.getByRole("combobox", { name: "编排策略" }).press("Enter");
+  await expect(page.getByTitle("PARALLEL").first()).toBeVisible();
   await page.getByLabel("任务输入").fill("first task\nsecond task");
   await page.getByRole("button", { name: "运行编排" }).click();
 
-  await expect(page.getByText("COMPLETED")).toBeVisible();
+  await expect(page.getByText("COMPLETED", { exact: true })).toBeVisible();
   await expect(page.getByText("RUN_AGGREGATED")).toBeVisible();
-  await expect(page.getByText("SUBTASK_DISPATCHED")).toBeVisible();
+  await expect(page.getByText("SUBTASK_DISPATCHED").first()).toBeVisible();
 });

@@ -45,9 +45,7 @@ public final class ParallelStrategy extends AbstractOrchestrationStrategy {
         for (int index = 0; index < subTasks.size(); index++) {
             SubTaskOutcome outcome = execution.awaitResult(taskIds.get(index), subTasks.get(index));
             outcomes.add(outcome);
-            append(writer, request,
-                    outcome.timedOut() ? SessionEventType.SUBTASK_TIMED_OUT : SessionEventType.SUBTASK_COMPLETED,
-                    outcome.output());
+            append(writer, request, completionEvent(outcome), outcome.output());
             failed = failed || outcome.timedOut() || outcome.cancelled();
         }
         return finish(request, outcomes,

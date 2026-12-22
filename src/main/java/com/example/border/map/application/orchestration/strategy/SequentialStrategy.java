@@ -40,9 +40,7 @@ public final class SequentialStrategy extends AbstractOrchestrationStrategy {
             String taskId = execution.dispatch(spec);
             SubTaskOutcome outcome = execution.awaitResult(taskId, spec);
             outcomes.add(outcome);
-            append(writer, request,
-                    outcome.timedOut() ? SessionEventType.SUBTASK_TIMED_OUT : SessionEventType.SUBTASK_COMPLETED,
-                    outcome.output());
+            append(writer, request, completionEvent(outcome), outcome.output());
             if (outcome.timedOut() || outcome.cancelled()) {
                 return finish(request, outcomes, RunStatus.FAILED, aggregate(outcomes), writer);
             }

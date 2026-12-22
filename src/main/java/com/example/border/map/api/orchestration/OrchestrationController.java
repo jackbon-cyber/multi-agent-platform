@@ -58,6 +58,18 @@ public class OrchestrationController {
         return new StrategyListResponse(Arrays.stream(StrategyId.values()).map(Enum::name).toList());
     }
 
+    /** 查询运行的状态与聚合结果。 */
+    @GetMapping("/api/v1/orchestration/runs/{runId}")
+    public RunResponse getRun(@PathVariable String runId) {
+        return toResponse(orchestrationService.findRun(TenantContext.require(), runId));
+    }
+
+    /** 取消运行；已完成运行的取消是幂等空操作。 */
+    @PostMapping("/api/v1/orchestration/runs/{runId}/cancel")
+    public RunResponse cancelRun(@PathVariable String runId) {
+        return toResponse(orchestrationService.cancelRun(TenantContext.require(), runId));
+    }
+
     private static RunResponse toResponse(OrchestrationRun run) {
         return new RunResponse(
                 run.runId(), run.sessionId(), run.strategyId().name(), run.status().name(),

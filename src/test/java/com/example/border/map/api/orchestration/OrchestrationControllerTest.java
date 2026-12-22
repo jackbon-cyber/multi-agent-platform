@@ -55,14 +55,15 @@ class OrchestrationControllerTest {
     @Test
     @DisplayName("POST /runs 返回运行聚合并写入会话事件")
     void createRunReturnsAggregate() throws Exception {
-        String sessionId = createSession(TENANT_A_KEY, new TenantId("tenant-a"));
+        CreatedSession createdSession = createSession(TENANT_A_KEY, new TenantId("tenant-a"));
+        String sessionId = createdSession.sessionId();
 
         String body = mockMvc.perform(post("/api/v1/sessions/{sessionId}/orchestration/runs", sessionId)
                         .header("X-API-Key", TENANT_A_KEY)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"definitionId":"def-1","versionNumber":1,"strategy":"SEQUENTIAL","input":"first\\nsecond"}
-                                """))
+                                {"definitionId":"%s","versionNumber":1,"strategy":"SEQUENTIAL","input":"first\\nsecond"}
+                                """.formatted(createdSession.definitionId())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("COMPLETED"))
                 .andExpect(jsonPath("$.strategy").value("SEQUENTIAL"))
@@ -70,8 +71,24 @@ class OrchestrationControllerTest {
                 .andReturn().getResponse().getContentAsString();
 
         JsonNode run = objectMapper.readTree(body);
-        assertThat(run.path("runId").asText()).isNotBlank();
+        String runId = run.path("runId").asText();
+        assertThat(runId).isNotBlank();
         assertThat(run.path("aggregatedOutput").asText()).isNotBlank();
+
+        mockMvc.perform(get("/api/v1/orchestration/runs/{runId}", runId)
+                        .header("X-API-Key", TENANT_A_KEY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("COMPLETED"));
+
+        mockMvc.perform(post("/api/v1/orchestration/runs/{runId}/cancel", runId)
+                        .header("X-API-Key", TENANT_A_KEY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("COMPLETED"));
+
+        mockMvc.perform(get("/api/v1/orchestration/runs/{runId}", runId)
+                        .header("X-API-Key", TENANT_B_KEY))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("SESSION_NOT_FOUND"));
 
         String eventsBody = mockMvc.perform(get("/api/v1/sessions/{sessionId}/events", sessionId)
                         .header("X-API-Key", TENANT_A_KEY))
@@ -80,6 +97,14 @@ class OrchestrationControllerTest {
         JsonNode events = objectMapper.readTree(eventsBody).path("events");
         assertThat(events).isNotEmpty();
         assertThat(events.get(events.size() - 1).path("type").asText()).isEqualTo("RUN_AGGREGATED");
+    }
+
+    @Test
+    @DisplayName("未知运行返回 404")
+    void unknownStrategyReturnsValidationError() throws Exception {
+        mockMvc.perform(post("/api/v1/orchestration/runs/not-a-run/cancel")
+                        .header("X-API-Key", TENANT_A_KEY))
+                .andExpect(status().isNotFound());
     }
 
     @Test
@@ -92,7 +117,7 @@ class OrchestrationControllerTest {
                         "SEQUENTIAL", "PARALLEL", "HANDOFF")));
     }
 
-    private String createSession(String apiKey, TenantId tenantId) {
+    private CreatedSession createSession(String apiKey, TenantId tenantId) {
         String name = "orchestration-agent-" + NAME_SEQUENCE.incrementAndGet();
         String definitionId = UUID.randomUUID().toString();
         AgentDefinition definition = new AgentDefinition(definitionId, tenantId,
@@ -102,6 +127,9 @@ class OrchestrationControllerTest {
                 1, "instruction", clock.instant()));
         AgentSession session = new AgentSession(UUID.randomUUID().toString(), tenantId,
                 definitionId, 1, clock.instant(), SessionState.ACTIVE);
-        return sessions.save(session).id();
+        return new CreatedSession(definitionId, sessions.save(session).id());
+    }
+
+    private record CreatedSession(String definitionId, String sessionId) {
     }
 }

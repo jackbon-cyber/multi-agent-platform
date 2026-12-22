@@ -44,7 +44,7 @@ class OrchestrationServiceTest {
         strategies.put(StrategyId.PARALLEL, new StubStrategy(StrategyId.PARALLEL));
 
         OrchestrationService service = new OrchestrationService(
-                sessions, strategies, new NoopExecution(), new FakeEventWriter(sessions));
+                sessions, new FakeDefinitions(), strategies, new NoopExecution(), new FakeEventWriter(sessions));
 
         OrchestrationRun run = service.run(new OrchestrationRequest(
                 TENANT, "session-1", "def-1", 2, StrategyId.PARALLEL, "line-1\nline-2"));
@@ -59,7 +59,8 @@ class OrchestrationServiceTest {
     void unknownStrategyIsRejected() {
         FakeSessionRepository sessions = new FakeSessionRepository();
         OrchestrationService service = new OrchestrationService(
-                sessions, new EnumMap<>(StrategyId.class), new NoopExecution(), new FakeEventWriter(sessions));
+                sessions, new FakeDefinitions(), new EnumMap<>(StrategyId.class),
+                new NoopExecution(), new FakeEventWriter(sessions));
 
         assertThatThrownBy(() -> service.run(new OrchestrationRequest(
                 TENANT, "session-1", "def-1", 2, StrategyId.SEQUENTIAL, "task")))
@@ -75,7 +76,7 @@ class OrchestrationServiceTest {
         strategies.put(StrategyId.SEQUENTIAL, new StubStrategy(StrategyId.SEQUENTIAL));
         FakeSessionRepository sessions = new FakeSessionRepository();
         OrchestrationService service = new OrchestrationService(
-                sessions, strategies, new NoopExecution(), new FakeEventWriter(sessions));
+                sessions, new FakeDefinitions(), strategies, new NoopExecution(), new FakeEventWriter(sessions));
 
         assertThatThrownBy(() -> service.run(new OrchestrationRequest(
                 new TenantId("tenant-b"), "session-1", "def-1", 2, StrategyId.SEQUENTIAL, "task")))
@@ -129,6 +130,52 @@ class OrchestrationServiceTest {
                     RunStatus.COMPLETED,
                     subTasks.stream().map(task -> new SubTaskOutcome("task", task.instruction(), false, false)).toList(),
                     "done", NOW);
+        }
+    }
+
+    private static final class FakeDefinitions
+            implements com.example.border.map.domain.registry.AgentDefinitionRepository {
+
+        @Override
+        public com.example.border.map.domain.registry.AgentDefinition save(
+                com.example.border.map.domain.registry.AgentDefinition definition) {
+            return definition;
+        }
+
+        @Override
+        public java.util.Optional<com.example.border.map.domain.registry.AgentDefinition> findById(
+                TenantId tenantId, String id) {
+            return java.util.Optional.empty();
+        }
+
+        @Override
+        public java.util.Optional<com.example.border.map.domain.registry.AgentDefinition> findByName(
+                TenantId tenantId, String name) {
+            return java.util.Optional.empty();
+        }
+
+        @Override
+        public com.example.border.map.domain.shared.PageResult<com.example.border.map.domain.registry.AgentDefinition>
+                list(TenantId tenantId, String cursor, int pageSize) {
+            return new com.example.border.map.domain.shared.PageResult<>(java.util.List.of(), null);
+        }
+
+        @Override
+        public com.example.border.map.domain.registry.AgentVersion saveVersion(
+                com.example.border.map.domain.registry.AgentVersion version) {
+            return version;
+        }
+
+        @Override
+        public java.util.Optional<com.example.border.map.domain.registry.AgentVersion> findVersion(
+                TenantId tenantId, String definitionId, int versionNumber) {
+            return java.util.Optional.of(new com.example.border.map.domain.registry.AgentVersion(
+                    "version-1", definitionId, tenantId, versionNumber, "instruction", NOW));
+        }
+
+        @Override
+        public int nextVersionNumber(TenantId tenantId, String definitionId) {
+            return 2;
         }
     }
 
