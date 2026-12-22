@@ -68,7 +68,9 @@ npm run e2e
 | POST | `/sessions/{id}/turns` | 执行一轮 |
 | GET | `/sessions/{id}/events` | 读取事件 |
 | POST | `/sessions/{id}/terminate` | 终止（幂等） |
-| GET | `/capabilities` | 已启用的可选能力 |
+| GET | `/orchestration/strategies` | 编排策略目录 |
+| POST | `/sessions/{id}/orchestration/runs` | 执行一次多智能体编排 |
+| GET | `/capabilities` | 已启用的可选能力（含 `multi-agent-orchestration`） |
 | GET | `/healthz` `/ready` `/metrics` | 可观测性（免鉴权） |
 
 ### 示例
@@ -110,11 +112,34 @@ MAP_TESTCONTAINERS=true MAP_TEST_DB_URL=jdbc:postgresql://localhost:5432/map_con
   mvn -Dtest=JdbcAgentDefinitionRepositoryContractTest,JdbcAgentSessionRepositoryContractTest,RestartDurabilityTest test
 ```
 
+## 多智能体编排
+
+控制台「编排运行」页或在已有会话上调用编排 API。用户输入按行拆分为子任务：
+
+```bash
+curl -X POST http://localhost:8080/api/v1/sessions/{sessionId}/orchestration/runs \
+  -H "X-API-Key: dev-tenant-a-key" -H "Content-Type: application/json" \
+  -d '{"definitionId":"...","versionNumber":1,"strategy":"SEQUENTIAL","input":"first task\nsecond task"}'
+```
+
+| 策略 | 行为 |
+|---|---|
+| `SEQUENTIAL` | 按行顺序派发；子任务超时/取消后停止后续派发 |
+| `PARALLEL` | 先派发全部子任务，再按原顺序等待汇合 |
+| `HANDOFF` | 把前序输出放进后序任务的 `priorOutput` 上下文，前序无输出则运行失败 |
+
+策略由 `OrchestrationStrategy` 接口 + `Map<StrategyId, ...>` 注册表路由，新增策略无需改运行服务。
+执行通过 `SubAgentExecutionPort` 适配上游 `agent-platform` 的 `SubAgentExecutorPort`（ADR-0006）；
+默认装配 `FallbackSubAgentExecutor`，返回降级结果，不是真实模型输出。
+编排事件写入同一会话事件流：`SUBTASK_DISPATCHED` / `SUBTASK_COMPLETED` / `SUBTASK_TIMED_OUT` /
+`SUBTASK_CANCELLED` / `HANDOFF_RECORDED` / `RUN_AGGREGATED`，租户隔离由会话仓储保证。
+失败与重试：子任务超时不抛异常，运行返回 `FAILED` 且事件流保留超时原因；调用方可对同一会话重试，
+不产生跨运行状态复用。
+
 ## 阶段 0 已知限制
 
 - 静态 API key，无认证服务。
-- 桩模型（`deterministic-stub`），未接真实模型。
-- 无前端界面，只有 API 契约。
+- 桩模型（`deterministic-stub`）与编排降级执行器（`FallbackSubAgentExecutor`），未接真实模型。
 - 尚无发布中心、评测、分布式追踪。
 
 ## 测试

@@ -36,10 +36,11 @@ class CapabilityControllerTest {
     }
 
     @Test
-    @DisplayName("能力列表为空时不报错")
-    void emptyCatalogIsFine() throws Exception {
+    @DisplayName("能力列表包含编排能力")
+    void catalogIncludesOrchestration() throws Exception {
         mockMvc.perform(get("/api/v1/capabilities").header("X-API-Key", "dev-tenant-a-key"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.enabled").isArray());
+                .andExpect(jsonPath("$.enabled",
+                        org.hamcrest.Matchers.hasItem("multi-agent-orchestration")));
     }
 }

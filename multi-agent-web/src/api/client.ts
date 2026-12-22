@@ -8,6 +8,8 @@ import type {
   Session,
   SessionEvent,
   TurnResponse,
+  OrchestrationRun,
+  OrchestrationStrategy,
 } from "./types";
 
 /** 后端错误码；非信封响应归一为 CLIENT_UNEXPECTED。 */
@@ -161,5 +163,23 @@ export const api = {
 
   terminateSession(sessionId: string): Promise<ApiResult<Session>> {
     return request<Session>(`/sessions/${encodeURIComponent(sessionId)}/terminate`, { method: "POST" });
+  },
+
+  listStrategies(): Promise<ApiResult<{ strategies: OrchestrationStrategy[] }>> {
+    return request<{ strategies: OrchestrationStrategy[] }>("/orchestration/strategies");
+  },
+
+  runOrchestration(
+    sessionId: string,
+    definitionId: string,
+    versionNumber: number,
+    strategy: OrchestrationStrategy,
+    input: string,
+  ): Promise<ApiResult<OrchestrationRun>> {
+    // 编排结果按运行聚合返回；逐事件过程通过 listEvents 查询同一会话事件流。
+    return request<OrchestrationRun>(`/sessions/${encodeURIComponent(sessionId)}/orchestration/runs`, {
+      method: "POST",
+      body: JSON.stringify({ definitionId, versionNumber, strategy, input }),
+    });
   },
 };

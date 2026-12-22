@@ -3,12 +3,13 @@ import { useState } from "react";
 import { Button, Input, Layout, Menu, Space, Typography } from "antd";
 import { AgentManagementPage } from "./pages/AgentManagementPage";
 import { SessionDebugPage } from "./pages/SessionDebugPage";
+import { OrchestrationRunPage } from "./pages/OrchestrationRunPage";
 import { currentApiKey, saveApiKey } from "./api/client";
 
 const { Header, Content } = Layout;
 const { Text } = Typography;
 
-type PageKey = "agents" | "sessions";
+type PageKey = "agents" | "sessions" | "orchestration";
 
 /**
  * 控制台外壳：导航 + API key 配置。
@@ -31,6 +32,7 @@ export function App() {
           items={[
             { key: "agents", label: "智能体管理" },
             { key: "sessions", label: "会话调试" },
+            { key: "orchestration", label: "编排运行" },
           ]}
           style={{ flex: 1, minWidth: 0 }}
         />
@@ -46,7 +48,13 @@ export function App() {
         </Space>
       </Header>
       <Content style={{ padding: 24 }}>
-        {page === "agents" ? <AgentManagementPage /> : <SessionDebugPage />}
+        {page === "agents" ? (
+          <AgentManagementPage />
+        ) : page === "sessions" ? (
+          <SessionDebugPage />
+        ) : (
+          <OrchestrationRunPage />
+        )}
       </Content>
     </Layout>
   );

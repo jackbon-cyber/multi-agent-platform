@@ -186,11 +186,91 @@ async function main() {
   );
   check(afterTerminate.status === 409 && afterTerminate.body.code === "SESSION_TERMINATED", "终止后轮次返回 409", afterTerminate.status);
 
-  console.log("\n[11] 未启用的可选能力返回 501");
+  console.log("\n[11] 多智能体编排：策略目录、三种策略与事件顺序");
+  const strategies = await request("GET", "/api/v1/orchestration/strategies", undefined, { "X-API-Key": API_KEY });
+  check(
+    strategies.status === 200
+      && JSON.stringify(strategies.body.strategies) === JSON.stringify(["SEQUENTIAL", "PARALLEL", "HANDOFF"]),
+    "策略目录包含三种策略",
+    JSON.stringify(strategies.body)
+  );
+
+  for (const strategy of ["SEQUENTIAL", "PARALLEL", "HANDOFF"]) {
+    const orchestrationSession = await request(
+      "POST",
+      "/api/v1/sessions",
+      { definitionId, versionNumber: 1 },
+      { "X-API-Key": API_KEY }
+    );
+    check(orchestrationSession.status === 201, `${strategy} 编排会话创建成功`, orchestrationSession.status);
+    const orchestrationSessionId = orchestrationSession.body.id;
+    const run = await request(
+      "POST",
+      `/api/v1/sessions/${orchestrationSessionId}/orchestration/runs`,
+      { definitionId, versionNumber: 1, strategy, input: "first task\nsecond task" },
+      { "X-API-Key": API_KEY }
+    );
+    check(
+      run.status === 200 && run.body.status === "COMPLETED" && run.body.outcomes.length === 2,
+      `${strategy} 编排运行完成且含两个子任务`,
+      JSON.stringify(run.body)
+    );
+    const readRun = await request(
+      "GET",
+      `/api/v1/orchestration/runs/${run.body.runId}`,
+      undefined,
+      { "X-API-Key": API_KEY }
+    );
+    check(
+      readRun.status === 200 && readRun.body.status === "COMPLETED",
+      `${strategy} 运行可按标识查询`,
+      JSON.stringify(readRun.body)
+    );
+    const crossTenantRunRead = await request(
+      "GET",
+      `/api/v1/orchestration/runs/${run.body.runId}`,
+      undefined,
+      { "X-API-Key": OTHER_TENANT_KEY }
+    );
+    check(crossTenantRunRead.status === 404, `${strategy} 跨租户读取运行返回 404`, crossTenantRunRead.status);
+    const cancelRun = await request(
+      "POST",
+      `/api/v1/orchestration/runs/${run.body.runId}/cancel`,
+      undefined,
+      { "X-API-Key": API_KEY }
+    );
+    check(cancelRun.status === 200, `${strategy} 已完成运行取消幂等`, cancelRun.status);
+    const runEvents = await request(
+      "GET",
+      `/api/v1/sessions/${orchestrationSessionId}/events`,
+      undefined,
+      { "X-API-Key": API_KEY }
+    );
+    const runTypes = runEvents.body.events.map((event) => event.type);
+    check(
+      runTypes.filter((type) => type === "SUBTASK_DISPATCHED").length === 2
+        && runTypes.filter((type) => type === "SUBTASK_COMPLETED").length === 2
+        && runTypes[runTypes.length - 1] === "RUN_AGGREGATED",
+      `${strategy} 事件包含派发/完成且以汇合结束`,
+      JSON.stringify(runTypes)
+    );
+    if (strategy === "HANDOFF") {
+      check(runTypes.includes("HANDOFF_RECORDED"), "HANDOFF 记录转交事件", JSON.stringify(runTypes));
+    }
+    const crossTenantRun = await request(
+      "POST",
+      `/api/v1/sessions/${orchestrationSessionId}/orchestration/runs`,
+      { definitionId, versionNumber: 1, strategy, input: "task" },
+      { "X-API-Key": OTHER_TENANT_KEY }
+    );
+    check(crossTenantRun.status === 404, `${strategy} 跨租户运行返回 404`, crossTenantRun.status);
+  }
+
+  console.log("\n[12] 未启用的可选能力返回 501");
   const capability = await request("GET", "/api/v1/capabilities/semantic-context", undefined, { "X-API-Key": API_KEY });
   check(capability.status === 501 && capability.body.code === "CAPABILITY_NOT_ENABLED", "未装配插件返回 501", capability.status);
 
-  console.log("\n[12] 指标已记录且标签有界");
+  console.log("\n[13] 指标已记录且标签有界");
   const metrics = await request("GET", "/metrics");
   check(metrics.raw.includes("map_http_requests_total"), "指标包含请求计数");
   check(metrics.raw.includes('route="/api/v1/agents/{id}"'), "路由使用模板而非真实路径");
