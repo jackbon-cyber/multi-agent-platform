@@ -18,5 +18,23 @@ public enum SessionEventType {
     SESSION_CREATED,
 
     /** 会话被终止。 */
-    SESSION_TERMINATED
+    SESSION_TERMINATED,
+
+    /** 子任务已派发。 */
+    SUBTASK_DISPATCHED,
+
+    /** 子任务完成。 */
+    SUBTASK_COMPLETED,
+
+    /** 子任务超时。 */
+    SUBTASK_TIMED_OUT,
+
+    /** 子任务取消。 */
+    SUBTASK_CANCELLED,
+
+    /** 已记录一次任务转交。 */
+    HANDOFF_RECORDED,
+
+    /** 编排运行已汇合。 */
+    RUN_AGGREGATED
 }
