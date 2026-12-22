@@ -8,6 +8,8 @@
 
 多智能体编排的**执行层**复用 `agent-platform` 的 `SubAgentExecutorPort` 及其 `InProcessSubAgentExecutor` / `FallbackSubAgentExecutor` 实现；本平台只在 `application` / `infrastructure` 层实现**产品级编排策略**（任务分解、handoff、结果汇合）、对外 API、事件投影与前端控制台联动，不重建子任务执行引擎。
 
+需要明确边界：上游提供的是**子任务执行 SPI 与执行器**，以及 `multiagent` 能力声明/提示词配置；它**不提供**本需求所需的产品级编排运行生命周期（run 创建/查询/取消、REST API、会话事件投影、租户隔离、控制台）。这些能力由本平台实现，不能把“上游有编排能力”误读成“上游已有完整产品编排”。
+
 ## 理由
 
 1. 上游 SPI 已是零框架类型契约：`dispatch` 立即返回句柄，`awaitResult` 带显式超时，`cancel` 可验证终止；派发/回收分离使取消真正可用。

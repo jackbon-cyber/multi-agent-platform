@@ -129,8 +129,10 @@ curl -X POST http://localhost:8080/api/v1/sessions/{sessionId}/orchestration/run
 | `HANDOFF` | 把前序输出放进后序任务的 `priorOutput` 上下文，前序无输出则运行失败 |
 
 策略由 `OrchestrationStrategy` 接口 + `Map<StrategyId, ...>` 注册表路由，新增策略无需改运行服务。
+边界说明：`agent-platform` 提供子任务执行端口（`SubAgentExecutorPort`）与 `multiagent` 能力声明/提示词配置，但**不提供**本平台的编排运行生命周期（run 创建/查询/取消、REST API、会话事件投影、租户隔离、控制台）；这些由本平台实现（ADR-0006）。
+
 执行通过 `SubAgentExecutionPort` 适配上游 `agent-platform` 的 `SubAgentExecutorPort`（ADR-0006）；
-默认装配 `FallbackSubAgentExecutor`，返回降级结果，不是真实模型输出。
+默认装配 `InProcessSubAgentExecutor`，以进程内确定性逻辑回显子任务指令，不是真实模型输出；可替换为其它上游实现。
 编排事件写入同一会话事件流：`SUBTASK_DISPATCHED` / `SUBTASK_COMPLETED` / `SUBTASK_TIMED_OUT` /
 `SUBTASK_CANCELLED` / `HANDOFF_RECORDED` / `RUN_AGGREGATED`，租户隔离由会话仓储保证。
 失败与重试：子任务超时不抛异常，运行返回 `FAILED` 且事件流保留超时原因；调用方可对同一会话重试，
@@ -139,7 +141,7 @@ curl -X POST http://localhost:8080/api/v1/sessions/{sessionId}/orchestration/run
 ## 阶段 0 已知限制
 
 - 静态 API key，无认证服务。
-- 桩模型（`deterministic-stub`）与编排降级执行器（`FallbackSubAgentExecutor`），未接真实模型。
+- 桩模型（`deterministic-stub`）与编排进程内确定性执行器（`InProcessSubAgentExecutor`），未接真实模型。
 - 尚无发布中心、评测、分布式追踪。
 
 ## 测试
