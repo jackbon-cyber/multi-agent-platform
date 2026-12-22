@@ -36,6 +36,10 @@
 | **Runtime Adapter（运行时适配器）** | 把上游 `AgentRuntime` 收窄为本工程 `TurnExecutor` 语义的适配类。上游签名变化只影响它。 |
 | **Persistent Repository（持久化仓储）** | 以 PostgreSQL 实现的本工程仓储，替代 `InMemory*` 实现；接口不变，租户与版本语义由本工程定义。 |
 | **Storage Migration（存储迁移）** | Flyway 管理的数据库 schema 变更脚本。 |
+| **Orchestration Strategy（编排策略）** | 决定任务如何分解、派发给哪些子智能体、以及如何汇合结果的可替换规则；以接口 + 多个实现暴露。 |
+| **Handoff（交接）** | 一个智能体把当前任务的部分或全部上下文转交给另一个智能体继续执行的动作；必须记录来源与结果归属。 |
+| **Task Decomposition（任务分解）** | 把用户输入拆解为可独立派发的子任务集合；每个子任务带独立的指令、上下文与超时。 |
+| **Sub-agent Execution Port（子智能体执行端口）** | 上游 `agent-platform` 提供的 `SubAgentExecutorPort`：异步派发、带超时的结果回收、可取消；本平台只消费该端口，不重建执行器。 |
 
 ## 命名规约
 
