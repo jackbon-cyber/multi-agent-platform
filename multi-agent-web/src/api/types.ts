@@ -40,7 +40,13 @@ export type SessionEventType =
   | "USER_MESSAGE"
   | "ASSISTANT_MESSAGE"
   | "SESSION_CREATED"
-  | "SESSION_TERMINATED";
+  | "SESSION_TERMINATED"
+  | "SUBTASK_DISPATCHED"
+  | "SUBTASK_COMPLETED"
+  | "SUBTASK_TIMED_OUT"
+  | "SUBTASK_CANCELLED"
+  | "HANDOFF_RECORDED"
+  | "RUN_AGGREGATED";
 
 export interface SessionEvent {
   sequence: number;
@@ -52,6 +58,25 @@ export interface SessionEvent {
 export interface TurnResponse {
   reply: string;
   modelName: string;
+}
+
+export type OrchestrationStrategy = "SEQUENTIAL" | "PARALLEL" | "HANDOFF";
+
+export interface SubTaskOutcome {
+  taskId: string;
+  output: string;
+  timedOut: boolean;
+  cancelled: boolean;
+}
+
+export interface OrchestrationRun {
+  runId: string;
+  sessionId: string;
+  strategy: OrchestrationStrategy;
+  status: "CREATED" | "RUNNING" | "COMPLETED" | "FAILED" | "CANCELLED";
+  outcomes: SubTaskOutcome[];
+  aggregatedOutput: string;
+  createdAt: string;
 }
 
 /** 后端统一错误信封。 */
