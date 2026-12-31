@@ -14,33 +14,44 @@ import java.util.List;
  */
 public final class ReportVerificationService {
 
+    /** 结构化字段错误：前端据此定位字段并展示修正动作，旧 errors 字符串保持兼容。 */
+    public record FieldError(String field, String code, String message, String action) {
+    }
+
+    public static final String CODE_MISSING_CITATIONS = "MISSING_CITATIONS";
+    public static final String CODE_UNKNOWN_CITATION = "UNKNOWN_CITATION";
+
     private final ResearchStore store;
 
     public ReportVerificationService(ResearchStore store) {
         this.store = store;
     }
 
-    /**
-     * 核验报告全部字段。
-     *
-     * @param tenantId 租户
-     * @param report   报告
-     * @return 错误列表，每项含字段名与修正动作；通过时为空
-     */
-    public List<String> verify(TenantId tenantId, ResearchReport report) {
-        List<String> errors = new ArrayList<>();
+    /** 结构化核验结果；通过时为空。 */
+    public List<FieldError> verifyDetailed(TenantId tenantId, ResearchReport report) {
+        List<FieldError> errors = new ArrayList<>();
         for (ReportField field : report.fields()) {
             if (field.citationIds().isEmpty()) {
-                errors.add("field '" + field.name() + "': missing citations; add at least one [E-number]");
+                errors.add(new FieldError(field.name(), CODE_MISSING_CITATIONS,
+                        "field '" + field.name() + "': missing citations",
+                        "add at least one [E-number] citation to field '" + field.name() + "'"));
                 continue;
             }
             for (String citationId : field.citationIds()) {
                 if (store.findEvidence(tenantId, citationId).isEmpty()) {
-                    errors.add("field '" + field.name() + "': unknown citation '" + citationId
-                            + "'; replace it with an existing evidence id");
+                    errors.add(new FieldError(field.name(), CODE_UNKNOWN_CITATION,
+                            "field '" + field.name() + "': unknown citation '" + citationId + "'",
+                            "replace citation '" + citationId + "' in field '" + field.name()
+                                    + "' with an existing evidence id"));
                 }
             }
         }
         return errors;
+    }
+
+    /** 旧字符串口径（兼容既有调用方与已持久化 errors）。 */
+    public List<String> verify(TenantId tenantId, ResearchReport report) {
+        return verifyDetailed(tenantId, report).stream()
+                .map(error -> error.message() + "; " + error.action()).toList();
     }
 }

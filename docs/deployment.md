@@ -16,7 +16,7 @@
 | G3 | GraphRAG 图谱构建 | 已落地 | `GraphExtractionValidator`、`ResearchController` 图谱端点、Louvain 社区发现 | LLM 抽取（每块 ≤12 实体/15 关系）→ 结构/端点/证据三重校验 → 候选落库 → 人工审核（通过/驳回/合并，合并保留血缘 reasons）→ Louvain 社区（固定种子 42、确定性）；校验未过候选不进已发布图（`Verdict.APPROVED` 才可见） |
 | G4 | 长任务 Harness | 已落地 | `ResearchTask`/`ResearchService` 租约协议、`ResearchTaskWorker` | 任务持久化 + CAS 租约 + 心跳续约 + 过期接管 + Pause/Resume/Cancel + 步骤幂等键（`appliedSteps`）；进度读取只查快照、不触发召回/模型（有专门契约测试）；Worker 为进程内 `@Scheduled` 轮询（`worker.enabled=true` 才装配），单步失败标记 `FAILED` 并记录日志、下一轮轮询继续处理其他任务；进程级自动拉活由容器重启策略承担，不在应用内做进程看门狗 |
 | G5 | 证据链 E 编号 | 已落地 | `ResearchStore.ensureEvidence`、`Evidence`、`ResearchController.evidence` | 按 `(tenant, chunk)` 幂等分配稳定 E 编号（含并发同一编号测试）；证据视图含来源文件、标题、原文摘录、位置区间、模态，跨租户与不存在不可区分（404） |
-| G6 | 报告逐字段核验 | 已落地 | `ReportVerificationService`、`ResearchController` 报告端点 | 逐字段查引用存在性，无引用/错引用拒绝并定位字段，服务端计数，3 次失败转 `HUMAN_REVIEW`；页面展示字段级错误 |
+| G6 | 报告逐字段核验 | 已落地 | `ReportVerificationService`（`verifyDetailed` 结构化 `FieldError{field,code,message,action}`）、`ResearchController` 报告端点 | 逐字段查引用存在性，无引用（`MISSING_CITATIONS`）/错引用（`UNKNOWN_CITATION`）拒绝并定位字段、给出修正动作，旧 `errors` 字符串保持兼容，服务端计数，3 次失败转 `HUMAN_REVIEW`；前端多字段编辑器按结构化错误定位并提示修正 |
 | G7 | 工程契约 | 已落地 | `ResearchController`、`PlatformException`/`ErrorCode`、JdbcResearchStore | 资源不存在返回 404 而非空数组；原文下载用 RFC 5987 `filename*` 并回填真实 Content-Type；任务 ID 由后端持久化生成；Mock 契约服务器 `multi-agent-web/mock/research-contract-server.mjs` 实现研究路由离线闭环（规模小于文章示例的 22 路由/76 断言，前端另有 URL 分发 Mock 与后端契约测试兜底） |
 | G8 | 测试体系 | 大部分落地，个别项见第 2 节 | `src/test`、`multi-agent-web/src/**/*.test.*`、`multi-agent-web/e2e`、`scripts/verify-e2e.js` | 后端 119 测试（9 个需 Docker/PostgreSQL 的跳过）、前端 Vitest 23 例、Playwright 真实浏览器 E2E 2 条主路径、真实端口脚本 `verify-e2e.js`；零依赖 Mock 服务器供离线联调 |
 
@@ -29,7 +29,7 @@
 
 | 项 | 现状 | 影响 |
 |---|---|---|
-| SSE 流式回答（`[E编号]` 点击回溯的流式 Chat） | 未实现 | 检索是同步 JSON 返回命中列表，前端点击证据回溯等价能力存在，但没有流式生成式回答端点 |
+| SSE 流式回答（`[E编号]` 点击回溯的流式 Chat） | 已落地（`frontend-gap-closure`） | `POST /api/v1/research/chat/stream` 返回 `text/event-stream`：`hits → delta* → done`；有真实聊天模型时走上游 SSE 增量，无模型/失败时回退为仅引用真实证据的接地摘要，前端将 `[E编号]` 渲染为可点击按钮打开证据抽屉 |
 | 原文五路由 `/knowledge /chat /graph /workbench /report` | 未逐字复刻 | 控制台为「智能体管理 / 会话调试 / 编排运行 / 研究工作台」四页，研究工作台内含摄入、检索、任务、图谱审核、报告（`ResearchWorkbenchPage`）；能力等价，路由形态不同 |
 | 专用向量库（pgvector/MySQL 五库分工） | 未使用 | 持久化统一 PostgreSQL 关系表 + `research_chunk.embedding` 文本列存向量，全量余弦计算；数据量大时需换专用向量索引（接口已留 `VectorRecallPort`） |
 | 图片独立语义召回通道 | 合并实现 | 图片描述文本入块后走同一嵌入/关键词通道，不设独立路 | 

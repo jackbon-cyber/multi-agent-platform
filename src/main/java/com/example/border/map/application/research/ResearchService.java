@@ -61,7 +61,12 @@ public class ResearchService {
     private final Ports.VisionDescriptionPort visionPort;
     private final Ports.ExtractionPort extractionPort;
     private final Ports.EmbeddingPort embeddingPort;
+    private final Ports.ChatAnswerPort chatPort;
     private final Clock clock;
+
+    /** 流式问答结果：命中证据与增量文本块（无模型时为接地回退块）。 */
+    public record ChatResult(List<HybridRetrievalService.Hit> hits, List<String> chunks) {
+    }
 
     public ResearchService(ResearchStore store, ChunkingService chunking,
                            HybridRetrievalService retrieval, ReportVerificationService verifier,
@@ -70,7 +75,7 @@ public class ResearchService {
                            Ports.DocumentParser pdfParser, Ports.VisionDescriptionPort visionPort,
                            Ports.ExtractionPort extractionPort, Clock clock) {
         this(store, chunking, retrieval, verifier, graphValidator, textParser, docxParser,
-                pdfParser, visionPort, extractionPort, null, clock);
+                pdfParser, visionPort, extractionPort, null, null, clock);
     }
 
     public ResearchService(ResearchStore store, ChunkingService chunking,
@@ -80,6 +85,17 @@ public class ResearchService {
                            Ports.DocumentParser pdfParser, Ports.VisionDescriptionPort visionPort,
                            Ports.ExtractionPort extractionPort, Ports.EmbeddingPort embeddingPort,
                            Clock clock) {
+        this(store, chunking, retrieval, verifier, graphValidator, textParser, docxParser,
+                pdfParser, visionPort, extractionPort, embeddingPort, null, clock);
+    }
+
+    public ResearchService(ResearchStore store, ChunkingService chunking,
+                           HybridRetrievalService retrieval, ReportVerificationService verifier,
+                           GraphExtractionValidator graphValidator,
+                           Ports.DocumentParser textParser, Ports.DocumentParser docxParser,
+                           Ports.DocumentParser pdfParser, Ports.VisionDescriptionPort visionPort,
+                           Ports.ExtractionPort extractionPort, Ports.EmbeddingPort embeddingPort,
+                           Ports.ChatAnswerPort chatPort, Clock clock) {
         this.store = store;
         this.chunking = chunking;
         this.retrieval = retrieval;
@@ -91,6 +107,7 @@ public class ResearchService {
         this.visionPort = visionPort;
         this.extractionPort = extractionPort;
         this.embeddingPort = embeddingPort;
+        this.chatPort = chatPort;
         this.clock = clock;
     }
 
@@ -258,6 +275,41 @@ public class ResearchService {
      */
     public List<HybridRetrievalService.Hit> search(TenantId tenantId, String query, int topK) {
         return retrieval.search(tenantId, query, Math.clamp(topK, 1, 100));
+    }
+
+    /**
+     * 流式问答：先混合检索，再由聊天端口生成；无模型/失败时回退为仅引用真实证据的接地摘要，绝不编造引用。
+     *
+     * @param tenantId 租户
+     * @param question 问题
+     * @param topK     命中上限
+     */
+    public ChatResult answer(TenantId tenantId, String question, int topK) {
+        List<HybridRetrievalService.Hit> hits = search(tenantId, question, topK);
+        if (hits.isEmpty()) {
+            return new ChatResult(hits, List.of("未找到与该问题相关的证据，无法给出有依据的回答。"));
+        }
+        if (chatPort != null) {
+            try {
+                StringBuilder context = new StringBuilder();
+                for (HybridRetrievalService.Hit hit : hits) {
+                    context.append('[').append(hit.evidence().evidenceId()).append("] ")
+                            .append(hit.chunk().content()).append('\n');
+                }
+                String system = "你是检索问答助手。只能依据给定证据回答，每个关键结论后标注对应 [E编号]，不要编造证据。";
+                List<String> chunks = chatPort.streamChunks(system, "问题：" + question + "\n证据：\n" + context);
+                if (!chunks.isEmpty()) {
+                    return new ChatResult(hits, chunks);
+                }
+            } catch (Ports.PortUnavailableException unavailable) {
+                // 回退接地回答，不中断问答
+            }
+        }
+        List<String> chunks = new ArrayList<>();
+        for (HybridRetrievalService.Hit hit : hits) {
+            chunks.add("[" + hit.evidence().evidenceId() + "] " + hit.chunk().content() + " ");
+        }
+        return new ChatResult(hits, chunks);
     }
 
     /**

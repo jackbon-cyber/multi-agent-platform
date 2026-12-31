@@ -469,7 +469,21 @@ paths:
   /api/v1/research/reports/{reportId}:
     get: { summary: 读取报告, responses: { '200': { description: 报告 } } }
   /api/v1/research/reports/{reportId}/submit:
-    post: { summary: 提交核验（服务端计数，3 次后转人工复核）, responses: { '200': { description: 核验结论 } } }
+    post: { summary: 提交核验（服务端计数，3 次后转人工复核；响应含结构化 fieldErrors[{field,code,message,action}] 与兼容 errors[]）, responses: { '200': { description: 核验结论 } } }
+
+  /api/v1/research/chat/stream:
+    post:
+      summary: 流式问答（SSE：hits → delta* → done；无聊天模型时回退接地回答，引用仅为真实证据）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [question], properties: { question: { type: string }, topK: { type: integer, default: 5 } } }
+      responses:
+        '200':
+          description: text/event-stream；event=hits/delta/done 依次下发（done.data.evidenceIds 为真实证据编号）
+          content:
+            text/event-stream: { schema: { type: string } }
 
   /healthz:
     get:

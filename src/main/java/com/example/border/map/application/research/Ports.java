@@ -84,6 +84,11 @@ public final class Ports {
         List<double[]> embed(List<String> texts);
     }
 
+    /** 流式问答端口：按系统/用户提示返回增量文本块；不可用时抛 PortUnavailableException，由服务层回退接地回答。 */
+    public interface ChatAnswerPort {
+        List<String> streamChunks(String systemPrompt, String userPrompt);
+    }
+
     /** 社区发现端口：输入边列表，输出节点→社区标签。 */
     public interface CommunityDetector {
         java.util.Map<String, String> detect(List<String[]> edges, long seed);

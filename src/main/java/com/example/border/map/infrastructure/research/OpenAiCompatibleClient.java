@@ -82,6 +82,67 @@ public final class OpenAiCompatibleClient {
         return content;
     }
 
+    /** 流式对话：解析上游 SSE 的 delta.content，逐块回调；失败统一抛不可用错误且不泄漏密钥。 */
+    public java.util.List<String> chatStream(String model, String systemPrompt, String userPrompt) {
+        ObjectNode body = json.createObjectNode();
+        body.put("model", model);
+        body.put("temperature", 0);
+        body.put("stream", true);
+        ArrayNode messages = body.putArray("messages");
+        if (systemPrompt != null && !systemPrompt.isBlank()) {
+            messages.addObject().put("role", "system").put("content", systemPrompt);
+        }
+        messages.addObject().put("role", "user").put("content", userPrompt);
+        HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(baseUrl + "/chat/completions"))
+                .timeout(timeout)
+                .header("Content-Type", "application/json")
+                .header("Accept", "text/event-stream")
+                .POST(HttpRequest.BodyPublishers.ofString(body.toString(), StandardCharsets.UTF_8));
+        if (!apiKey.isBlank()) {
+            builder.header("Authorization", "Bearer " + apiKey);
+        }
+        HttpResponse<java.util.stream.Stream<String>> response;
+        try {
+            response = http.send(builder.build(), HttpResponse.BodyHandlers.ofLines());
+        } catch (IOException e) {
+            throw new Ports.PortUnavailableException(
+                    "model endpoint unreachable for model " + model + ": " + e.getMessage());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new Ports.PortUnavailableException("model call interrupted for model " + model);
+        }
+        if (response.statusCode() < 200 || response.statusCode() >= 300) {
+            String snippet = response.body() == null ? "" : response.body().limit(3).reduce("", (a, b) -> a + b);
+            if (snippet.length() > MAX_ERROR_BODY) {
+                snippet = snippet.substring(0, MAX_ERROR_BODY);
+            }
+            throw new Ports.PortUnavailableException(
+                    "model " + model + " failed: HTTP " + response.statusCode() + " " + snippet);
+        }
+        java.util.List<String> chunks = new ArrayList<>();
+        try (var lines = response.body()) {
+            lines.forEach(line -> {
+                if (line == null || !line.startsWith("data:")) {
+                    return;
+                }
+                String data = line.substring(5).trim();
+                if (data.isEmpty() || "[DONE]".equals(data)) {
+                    return;
+                }
+                try {
+                    String delta = json.readTree(data).path("choices").path(0)
+                            .path("delta").path("content").asText("");
+                    if (!delta.isEmpty()) {
+                        chunks.add(delta);
+                    }
+                } catch (IOException ignored) {
+                    // 非 JSON 行忽略，不编造内容
+                }
+            });
+        }
+        return chunks;
+    }
+
     /** 图片视觉描述：base64 image_url 内容部件。 */
     public String describeImage(String model, String fileName, byte[] bytes) {
         String mime = mimeOf(fileName);

@@ -151,6 +151,20 @@ public class GraphHarnessConfiguration {
     }
 
     @Bean
+    @Qualifier("researchChatPort")
+    public Ports.ChatAnswerPort researchChatPort(
+            GraphHarnessModelProperties properties,
+            org.springframework.beans.factory.ObjectProvider<OpenAiCompatibleClient> clientProvider) {
+        OpenAiCompatibleClient client = clientProvider.getIfAvailable();
+        if (properties.isEnabled() && client != null && !properties.getChatModel().isBlank()) {
+            return new RemoteModelPorts.LlmChatPort(client, properties.getChatModel());
+        }
+        return (systemPrompt, userPrompt) -> {
+            throw new Ports.PortUnavailableException("chat port not configured");
+        };
+    }
+
+    @Bean
     public ResearchService researchService(ResearchStore store, ChunkingService chunking,
                                              HybridRetrievalService retrieval,
                                              ReportVerificationService verifier,
@@ -158,14 +172,16 @@ public class GraphHarnessConfiguration {
                                              @Qualifier("researchVisionPort") Ports.VisionDescriptionPort vision,
                                              @Qualifier("researchExtractionPort") Ports.ExtractionPort extraction,
                                              @Qualifier("researchEmbeddingPort") Ports.EmbeddingPort embedding,
+                                             @Qualifier("researchChatPort") Ports.ChatAnswerPort chat,
                                              GraphHarnessModelProperties properties,
                                              Clock clock) {
         Ports.DocumentParser pdfParser = properties.isEnabled()
                 ? new PdfBoxPdfDocumentParser() : new PdfTextDocumentParser();
         Ports.EmbeddingPort embedPort = properties.isEnabled() ? embedding : null;
+        Ports.ChatAnswerPort chatPort = properties.isEnabled() ? chat : null;
         return new ResearchService(store, chunking, retrieval, verifier, graphValidator,
                 new TextDocumentParser(), new DocxDocumentParser(), pdfParser,
-                vision, extraction, embedPort, clock);
+                vision, extraction, embedPort, chatPort, clock);
     }
 
     /** 后台 Worker；仅 worker.enabled=true 时装配，避免离线默认模式被轮询副作用污染。 */

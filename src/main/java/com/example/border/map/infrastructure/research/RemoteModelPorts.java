@@ -98,6 +98,22 @@ public final class RemoteModelPorts {
         }
     }
 
+    /** LLM 流式问答端口：经 OpenAI 兼容 SSE，失败由服务层回退接地回答。 */
+    public static final class LlmChatPort implements Ports.ChatAnswerPort {
+        private final OpenAiCompatibleClient client;
+        private final String model;
+
+        public LlmChatPort(OpenAiCompatibleClient client, String model) {
+            this.client = client;
+            this.model = model;
+        }
+
+        @Override
+        public List<String> streamChunks(String systemPrompt, String userPrompt) {
+            return client.chatStream(model, systemPrompt, userPrompt);
+        }
+    }
+
     /** LLM 视觉描述端口。 */
     public static final class LlmVisionPort implements Ports.VisionDescriptionPort {
         private final OpenAiCompatibleClient client;

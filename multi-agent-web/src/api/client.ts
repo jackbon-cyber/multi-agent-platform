@@ -15,6 +15,7 @@ import type {
   GraphCandidate,
   Hit,
   ReportField,
+  ResearchChunk,
   ResearchDocument,
   ResearchReport,
   ResearchTask,
@@ -49,10 +50,11 @@ export function saveApiKey(apiKey: string): void {
 async function request<T>(path: string, init?: RequestInit): Promise<ApiResult<T>> {
   let response: Response;
   try {
+    const isFormData = typeof FormData !== "undefined" && init?.body instanceof FormData;
     response = await fetch(`${API_BASE}${path}`, {
       ...init,
       headers: {
-        "Content-Type": "application/json",
+        ...(isFormData ? {} : { "Content-Type": "application/json" }),
         "X-API-Key": currentApiKey(),
         ...(init?.headers ?? {}),
       },
@@ -276,5 +278,75 @@ export const api = {
 
   submitResearchReport(reportId: string): Promise<ApiResult<ResearchReport>> {
     return request<ResearchReport>(`/research/reports/${encodeURIComponent(reportId)}/submit`, { method: "POST" });
+  },
+
+  ingestResearchFile(file: File): Promise<ApiResult<{ document: ResearchDocument; chunkCount: number }>> {
+    const form = new FormData();
+    form.append("file", file);
+    return request("/research/documents", { method: "POST", body: form });
+  },
+
+  listResearchChunks(documentId: string): Promise<ApiResult<ResearchChunk[]>> {
+    return request<ResearchChunk[]>(`/research/documents/${encodeURIComponent(documentId)}/chunks`);
+  },
+
+  async downloadResearchOriginal(documentId: string): Promise<ApiResult<Blob>> {
+    try {
+      const response = await fetch(`${API_BASE}/research/documents/${encodeURIComponent(documentId)}/original`, {
+        headers: { "X-API-Key": currentApiKey() },
+      });
+      if (!response.ok) {
+        return { ok: false, error: { code: "CLIENT_UNEXPECTED", message: `unexpected response (HTTP ${response.status})`, requestId: response.headers.get("X-Request-Id") ?? "", status: response.status } };
+      }
+      return { ok: true, data: await response.blob() };
+    } catch (cause) {
+      return { ok: false, error: { code: "CLIENT_NETWORK_ERROR", message: cause instanceof Error ? cause.message : String(cause), requestId: "" } };
+    }
+  },
+
+  heartbeatResearchTask(taskId: string, owner: string): Promise<ApiResult<ResearchTask>> {
+    return request<ResearchTask>(`/research/tasks/${encodeURIComponent(taskId)}/heartbeat`, {
+      method: "POST", body: JSON.stringify({ owner }),
+    });
+  },
+
+  applyResearchStep(taskId: string, owner: string, stepKey: string): Promise<ApiResult<{ applied: boolean }>> {
+    return request<{ applied: boolean }>(`/research/tasks/${encodeURIComponent(taskId)}/apply-step`, {
+      method: "POST", body: JSON.stringify({ owner, stepKey }),
+    });
+  },
+
+  async *streamResearchChat(question: string, topK = 5): AsyncGenerator<{ event: string; data: unknown }> {
+    const response = await fetch(`${API_BASE}/research/chat/stream`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-API-Key": currentApiKey() },
+      body: JSON.stringify({ question, topK }),
+    });
+    if (!response.ok || !response.body) {
+      throw new Error(`chat stream failed (HTTP ${response.status})`);
+    }
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let idx: number;
+      while ((idx = buffer.indexOf("\n\n")) >= 0) {
+        const block = buffer.slice(0, idx);
+        buffer = buffer.slice(idx + 2);
+        let event = "message";
+        const dataLines: string[] = [];
+        for (const line of block.split("\n")) {
+          if (line.startsWith("event:")) event = line.slice(6).trim();
+          else if (line.startsWith("data:")) dataLines.push(line.slice(5).trim());
+        }
+        if (dataLines.length) {
+          const raw = dataLines.join("\n");
+          try { yield { event, data: JSON.parse(raw) }; } catch { yield { event, data: raw }; }
+        }
+      }
+    }
   },
 };

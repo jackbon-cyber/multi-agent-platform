@@ -3,6 +3,7 @@ package com.example.border.map.api.research;
 
 import com.example.border.map.application.research.HybridRetrievalService;
 import com.example.border.map.application.research.Ports;
+import com.example.border.map.application.research.ReportVerificationService;
 import com.example.border.map.application.research.ResearchService;
 import com.example.border.map.application.research.ResearchService.EvidenceView;
 import com.example.border.map.application.research.ResearchService.IngestResult;
@@ -34,6 +35,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 /**
  * GraphHarness 研究端点：摄入、检索、证据、长任务、图谱审核、报告核验。
@@ -46,10 +48,13 @@ public class ResearchController {
 
     private final ResearchService service;
     private final Ports.CommunityDetector communityDetector;
+    private final ReportVerificationService verifier;
 
-    public ResearchController(ResearchService service, Ports.CommunityDetector communityDetector) {
+    public ResearchController(ResearchService service, Ports.CommunityDetector communityDetector,
+                              ReportVerificationService verifier) {
         this.service = service;
         this.communityDetector = communityDetector;
+        this.verifier = verifier;
     }
 
     /** 摄入文件（multipart）或文本正文（JSON 兜底，便于离线联调）。 */
@@ -110,6 +115,27 @@ public class ResearchController {
     public List<HitDto> search(@Valid @RequestBody SearchRequest request) {
         return service.search(TenantContext.require(), request.query(), request.topK()).stream()
                 .map(ResearchController::toHit).toList();
+    }
+
+    /** 流式问答（SSE）：hits → delta* → done；无模型时回退接地回答，引用仅为真实证据。 */
+    @PostMapping(value = "/chat/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public SseEmitter chatStream(@Valid @RequestBody ChatRequest request) {
+        SseEmitter emitter = new SseEmitter(120_000L);
+        var tenant = TenantContext.require();
+        ResearchService.ChatResult result = service.answer(tenant, request.question(), request.topK() <= 0 ? 5 : request.topK());
+        try {
+            emitter.send(SseEmitter.event().name("hits").data(java.util.Map.of(
+                    "hits", result.hits().stream().map(ResearchController::toHit).toList())));
+            for (String chunk : result.chunks()) {
+                emitter.send(SseEmitter.event().name("delta").data(java.util.Map.of("text", chunk)));
+            }
+            emitter.send(SseEmitter.event().name("done").data(java.util.Map.of(
+                    "evidenceIds", result.hits().stream().map(h -> h.evidence().evidenceId()).toList())));
+            emitter.complete();
+        } catch (IOException e) {
+            emitter.completeWithError(e);
+        }
+        return emitter;
     }
 
     @GetMapping("/evidence/{evidenceId}")
@@ -231,10 +257,13 @@ public class ResearchController {
                 c.reasons(), c.createdAt());
     }
 
-    private static ReportDto toReport(ResearchReport r) {
+    private ReportDto toReport(ResearchReport r) {
+        var tenant = TenantContext.require();
+        var fieldErrors = verifier.verifyDetailed(tenant, r).stream()
+                .map(e -> new FieldErrorDto(e.field(), e.code(), e.message(), e.action())).toList();
         return new ReportDto(r.reportId(), r.title(), r.status().name(), r.verificationAttempts(),
                 r.fields().stream().map(f -> new FieldDto(f.name(), f.content(), f.citationIds())).toList(),
-                r.errors(), r.createdAt(), r.updatedAt());
+                r.errors(), fieldErrors, r.createdAt(), r.updatedAt());
     }
 
     public record TextIngestRequest(@NotBlank String fileName, @NotBlank String content) {}
@@ -261,5 +290,8 @@ public class ResearchController {
     public record FieldDto(String name, String content, List<String> citationIds) {}
     public record CreateReportRequest(@NotBlank String title, List<FieldDto> fields) {}
     public record ReportDto(String reportId, String title, String status, int verificationAttempts,
-                            List<FieldDto> fields, List<String> errors, Instant createdAt, Instant updatedAt) {}
+                            List<FieldDto> fields, List<String> errors, List<FieldErrorDto> fieldErrors,
+                            Instant createdAt, Instant updatedAt) {}
+    public record FieldErrorDto(String field, String code, String message, String action) {}
+    public record ChatRequest(@NotBlank String question, int topK) {}
 }
