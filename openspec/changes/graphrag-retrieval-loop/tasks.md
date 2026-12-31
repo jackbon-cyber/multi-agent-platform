@@ -12,4 +12,4 @@
 - [x] 1.6 Tests: neighbour-only recall, fused-order change, empty-graph
   parity, pending/rejected/cross-tenant exclusion, depth clamp,
   determinism; full backend suite green (119 run, 9 skipped).
-- [ ] 1.7 Verify (`openspec verify-change`) then archive-ready handoff.
+- [x] 1.7 Verify (`openspec verify-change`) then archive-ready handoff.
