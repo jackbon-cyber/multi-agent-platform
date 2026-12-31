@@ -60,6 +60,7 @@ public class ResearchService {
     private final Ports.DocumentParser pdfParser;
     private final Ports.VisionDescriptionPort visionPort;
     private final Ports.ExtractionPort extractionPort;
+    private final Ports.EmbeddingPort embeddingPort;
     private final Clock clock;
 
     public ResearchService(ResearchStore store, ChunkingService chunking,
@@ -68,6 +69,17 @@ public class ResearchService {
                            Ports.DocumentParser textParser, Ports.DocumentParser docxParser,
                            Ports.DocumentParser pdfParser, Ports.VisionDescriptionPort visionPort,
                            Ports.ExtractionPort extractionPort, Clock clock) {
+        this(store, chunking, retrieval, verifier, graphValidator, textParser, docxParser,
+                pdfParser, visionPort, extractionPort, null, clock);
+    }
+
+    public ResearchService(ResearchStore store, ChunkingService chunking,
+                           HybridRetrievalService retrieval, ReportVerificationService verifier,
+                           GraphExtractionValidator graphValidator,
+                           Ports.DocumentParser textParser, Ports.DocumentParser docxParser,
+                           Ports.DocumentParser pdfParser, Ports.VisionDescriptionPort visionPort,
+                           Ports.ExtractionPort extractionPort, Ports.EmbeddingPort embeddingPort,
+                           Clock clock) {
         this.store = store;
         this.chunking = chunking;
         this.retrieval = retrieval;
@@ -78,6 +90,7 @@ public class ResearchService {
         this.pdfParser = pdfParser;
         this.visionPort = visionPort;
         this.extractionPort = extractionPort;
+        this.embeddingPort = embeddingPort;
         this.clock = clock;
     }
 
@@ -119,6 +132,7 @@ public class ResearchService {
                     raw.modality(), raw.tableHeader(), index));
             index++;
         }
+        chunks = embedChunks(chunks);
         store.saveChunks(chunks);
         KnowledgeDocument saved = new KnowledgeDocument(documentId, tenantId, fileName,
                 parsed.modality(), DocumentStatus.INDEXED, now, bytes);
@@ -138,12 +152,31 @@ public class ResearchService {
             return new IngestResult(pending, 0);
         }
         String chunkId = KnowledgeChunk.deterministicId(tenantId, documentId, 0);
-        store.saveChunks(List.of(new KnowledgeChunk(chunkId, tenantId, documentId, "",
-                description, 0, description.length(), "image", "", 0)));
+        KnowledgeChunk imageChunk = new KnowledgeChunk(chunkId, tenantId, documentId, "",
+                description, 0, description.length(), "image", "", 0);
+        store.saveChunks(embedChunks(List.of(imageChunk)));
         KnowledgeDocument saved = new KnowledgeDocument(documentId, tenantId, fileName,
                 "image", DocumentStatus.INDEXED, now, bytes);
         store.saveDocument(saved);
         return new IngestResult(saved, 1);
+    }
+
+    /** 配置了真实嵌入时批量嵌入；端点失败只降级为无向量块，原文仍可由本地通道检索。 */
+    private List<KnowledgeChunk> embedChunks(List<KnowledgeChunk> chunks) {
+        if (embeddingPort == null || chunks.isEmpty()) {
+            return chunks;
+        }
+        try {
+            List<double[]> vectors = embeddingPort.embed(chunks.stream().map(KnowledgeChunk::content).toList());
+            List<KnowledgeChunk> embedded = new ArrayList<>(chunks.size());
+            for (int i = 0; i < chunks.size(); i++) {
+                double[] vector = i < vectors.size() ? vectors.get(i) : null;
+                embedded.add(vector == null ? chunks.get(i) : chunks.get(i).withEmbedding(vector));
+            }
+            return embedded;
+        } catch (Ports.PortUnavailableException unavailable) {
+            return chunks;
+        }
     }
 
     private Ports.ParsedText parseByExtension(String lower, String fileName, byte[] bytes) {

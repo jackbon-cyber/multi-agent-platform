@@ -183,6 +183,14 @@ public class InMemoryResearchStore implements ResearchStore {
     }
 
     @Override
+    public List<ResearchTask> listPendingTasks() {
+        return tasks.values().stream()
+                .filter(t -> !t.terminal())
+                .sorted(Comparator.comparing(ResearchTask::createdAt).thenComparing(ResearchTask::taskId))
+                .toList();
+    }
+
+    @Override
     public List<GraphCandidate> approvedGraph(TenantId tenantId) {
         return candidates.values().stream()
                 .filter(c -> c.tenantId().equals(tenantId)

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Alert, Button, Card, Drawer, Input, Space, Table, Tag, Typography } from "antd";
 import { api } from "../api/client";
 import type { ApiError } from "../api/client";
-import type { EvidenceView, Hit, ResearchDocument, ResearchReport, ResearchTask } from "../api/types";
+import type { EvidenceView, GraphCandidate, Hit, ResearchDocument, ResearchReport, ResearchTask } from "../api/types";
 
 const { Text } = Typography;
 const WORKER_OWNER = "browser-worker";
@@ -21,6 +21,9 @@ export function ResearchWorkbenchPage() {
   const [evidence, setEvidence] = useState<EvidenceView | null>(null);
   const [report, setReport] = useState<ResearchReport | null>(null);
   const [reportTitle, setReportTitle] = useState("研究报告");
+  const [candidates, setCandidates] = useState<GraphCandidate[]>([]);
+  const [communities, setCommunities] = useState<Record<string, string>>({});
+  const [mergeTarget, setMergeTarget] = useState("");
   const [error, setError] = useState<ApiError | null>(null);
   const [busy, setBusy] = useState(false);
   const timerRef = useRef<number | undefined>(undefined);
@@ -85,6 +88,31 @@ export function ResearchWorkbenchPage() {
     setEvidence(r.data);
   }
 
+  async function loadGraph() {
+    setError(null);
+    const [c, com] = await Promise.all([api.listGraphCandidates(task?.taskId), api.getGraphCommunities()]);
+    if (!c.ok) { setError(c.error); return; }
+    setCandidates(c.data);
+    if (com.ok) setCommunities(com.data); else setError(com.error);
+  }
+
+  async function extractGraph() {
+    if (!task) { setError({ code: "VALIDATION_FAILED", message: "请先创建研究任务", requestId: "" }); return; }
+    setBusy(true); setError(null);
+    const r = await api.extractGraph(task.taskId);
+    setBusy(false);
+    if (!r.ok) { setError(r.error); return; }
+    setCandidates(r.data);
+    void loadGraph();
+  }
+
+  async function review(candidate: GraphCandidate, decision: string) {
+    setError(null);
+    const r = await api.reviewGraphCandidate(candidate.id, decision, decision === "MERGE" ? (mergeTarget || candidate.id) : undefined);
+    if (!r.ok) { setError(r.error); return; }
+    void loadGraph();
+  }
+
   async function submitReport() {
     if (!task) { setError({ code: "VALIDATION_FAILED", message: "请先创建研究任务", requestId: "" }); return; }
     setBusy(true); setError(null);
@@ -138,6 +166,34 @@ export function ResearchWorkbenchPage() {
             { title: "内容", dataIndex: ["chunk", "content"], ellipsis: true },
             { title: "融合分", dataIndex: "fusedScore" },
           ]} />
+      </Card>
+
+      <Card title="知识图谱候选与社区">
+        <Space wrap>
+          <Button onClick={() => void extractGraph()} disabled={busy || !task}>抽取图谱候选</Button>
+          <Button onClick={() => void loadGraph()}>刷新候选/社区</Button>
+          <Input aria-label="合并目标候选 ID" placeholder="MERGE 目标候选 ID（实体）" value={mergeTarget} onChange={(e) => setMergeTarget(e.target.value)} style={{ width: 260 }} />
+        </Space>
+        <Table rowKey="id" pagination={false} dataSource={candidates} style={{ marginTop: 8 }}
+          columns={[
+            { title: "类型", dataIndex: "kind" },
+            { title: "实体/关系", render: (_: unknown, c: GraphCandidate) => c.kind === "ENTITY" ? `${c.entityName} (${c.entityType})` : `${c.sourceName} → ${c.targetName} : ${c.relationType}` },
+            { title: "证据", dataIndex: "evidenceId", render: (v: string) => <Button type="link" onClick={() => void openEvidence(v)}>{v}</Button> },
+            { title: "结论", dataIndex: "verdict", render: (v: string) => <Tag color={v === "APPROVED" ? "green" : v === "REJECTED" ? "red" : "orange"}>{v}</Tag> },
+            { title: "原因", dataIndex: "reasons", render: (v: string[]) => (v ?? []).join("; ") },
+            { title: "审核", render: (_: unknown, c: GraphCandidate) => (
+              <Space wrap>
+                <Button size="small" onClick={() => void review(c, "APPROVE")} disabled={c.verdict !== "PENDING"}>批准</Button>
+                <Button size="small" danger onClick={() => void review(c, "REJECT")} disabled={c.verdict !== "PENDING"}>拒绝</Button>
+                <Button size="small" onClick={() => void review(c, "MERGE")} disabled={c.kind !== "ENTITY" || c.verdict !== "PENDING"}>合并</Button>
+              </Space>
+            ) },
+          ]} />
+        <div style={{ marginTop: 8 }}>
+          <Text strong>社区（Louvain）：</Text>
+          {Object.entries(communities).length === 0 ? <Text type="secondary"> 暂无已批准关系</Text> :
+            Object.entries(communities).map(([node, community]) => <Tag key={node} style={{ margin: 2 }}>{node} · C{community}</Tag>)}
+        </div>
       </Card>
 
       <Card title="报告核验">

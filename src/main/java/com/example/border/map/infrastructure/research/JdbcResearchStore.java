@@ -90,11 +90,24 @@ public class JdbcResearchStore implements ResearchStore {
         for (KnowledgeChunk c : chunks) {
             jdbc.update("""
                     INSERT INTO research_chunk (chunk_id, tenant_id, document_id, heading_path, content,
-                      position_start, position_end, modality, table_header, chunk_index)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    ON CONFLICT (chunk_id) DO NOTHING
+                      position_start, position_end, modality, table_header, chunk_index, embedding)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT (chunk_id) DO UPDATE SET embedding=EXCLUDED.embedding
                     """, c.chunkId(), c.tenantId().value(), c.documentId(), c.headingPath(), c.content(),
-                    c.positionStart(), c.positionEnd(), c.modality(), c.tableHeader(), c.chunkIndex());
+                    c.positionStart(), c.positionEnd(), c.modality(), c.tableHeader(), c.chunkIndex(),
+                    embeddingJson(c));
+        }
+    }
+
+    private String embeddingJson(KnowledgeChunk chunk) {
+        double[] vector = chunk.embedding();
+        if (vector == null || vector.length == 0) {
+            return null;
+        }
+        try {
+            return json.writeValueAsString(java.util.Arrays.stream(vector).boxed().toList());
+        } catch (Exception ex) {
+            throw new IllegalStateException("failed to serialize embedding", ex);
         }
     }
 
@@ -266,6 +279,15 @@ public class JdbcResearchStore implements ResearchStore {
     }
 
     @Override
+    public List<ResearchTask> listPendingTasks() {
+        return jdbc.query("""
+                SELECT * FROM research_task
+                WHERE status NOT IN ('COMPLETED','FAILED','CANCELLED')
+                ORDER BY created_at, task_id
+                """, this::mapTask);
+    }
+
+    @Override
     public List<GraphCandidate> approvedGraph(TenantId tenantId) {
         return jdbc.query("SELECT * FROM graph_candidate WHERE tenant_id=? AND verdict='APPROVED'",
                 this::mapCandidate, tenantId.value());
@@ -282,10 +304,21 @@ public class JdbcResearchStore implements ResearchStore {
     }
 
     private KnowledgeChunk mapChunk(ResultSet rs, int row) throws SQLException {
+        String embeddingText = null;
+        try {
+            embeddingText = rs.getString("embedding");
+        } catch (SQLException ignored) {
+            embeddingText = null;
+        }
+        double[] embedding = null;
+        if (embeddingText != null && !embeddingText.isBlank()) {
+            List<Double> values = fromJson(embeddingText, new TypeReference<List<Double>>() {});
+            embedding = values.stream().mapToDouble(Double::doubleValue).toArray();
+        }
         return new KnowledgeChunk(rs.getString("chunk_id"), new TenantId(rs.getString("tenant_id")),
                 rs.getString("document_id"), rs.getString("heading_path"), rs.getString("content"),
                 rs.getInt("position_start"), rs.getInt("position_end"), rs.getString("modality"),
-                rs.getString("table_header"), rs.getInt("chunk_index"));
+                rs.getString("table_header"), rs.getInt("chunk_index"), embedding);
     }
 
     private Evidence mapEvidence(ResultSet rs, int row) throws SQLException {

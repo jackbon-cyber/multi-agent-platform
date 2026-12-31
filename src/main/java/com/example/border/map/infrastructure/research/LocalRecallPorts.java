@@ -158,6 +158,11 @@ public final class LocalRecallPorts {
         }
     }
 
+    /** 供真实向量召回复用同一确定性排序（分数降序、同分按 chunkId）。 */
+    public static List<Ports.ScoredChunk> topKPublic(Map<String, Double> scores, int topK) {
+        return topK(scores, topK);
+    }
+
     private static List<Ports.ScoredChunk> topK(Map<String, Double> scores, int topK) {
         List<Map.Entry<String, Double>> entries = new ArrayList<>(scores.entrySet());
         entries.sort((left, right) -> {

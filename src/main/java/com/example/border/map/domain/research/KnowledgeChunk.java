@@ -23,7 +23,7 @@ import java.util.UUID;
  */
 public record KnowledgeChunk(String chunkId, TenantId tenantId, String documentId, String headingPath,
                              String content, int positionStart, int positionEnd, String modality,
-                             String tableHeader, int chunkIndex) {
+                             String tableHeader, int chunkIndex, double[] embedding) {
 
     /** 规范化构造。 */
     public KnowledgeChunk {
@@ -34,6 +34,21 @@ public record KnowledgeChunk(String chunkId, TenantId tenantId, String documentI
         Objects.requireNonNull(content, "content");
         modality = modality == null ? "text" : modality;
         tableHeader = tableHeader == null ? "" : tableHeader;
+        embedding = embedding == null ? null : embedding.clone();
+    }
+
+    /** 无向量构造（离线模式、尚未嵌入的块）。 */
+    public KnowledgeChunk(String chunkId, TenantId tenantId, String documentId, String headingPath,
+                          String content, int positionStart, int positionEnd, String modality,
+                          String tableHeader, int chunkIndex) {
+        this(chunkId, tenantId, documentId, headingPath, content, positionStart, positionEnd,
+                modality, tableHeader, chunkIndex, null);
+    }
+
+    /** 返回带向量的副本（其余字段不变）。 */
+    public KnowledgeChunk withEmbedding(double[] vector) {
+        return new KnowledgeChunk(chunkId, tenantId, documentId, headingPath, content,
+                positionStart, positionEnd, modality, tableHeader, chunkIndex, vector);
     }
 
     /**

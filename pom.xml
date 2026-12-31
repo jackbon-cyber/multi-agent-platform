@@ -122,6 +122,12 @@
       <groupId>org.flywaydb</groupId>
       <artifactId>flyway-database-postgresql</artifactId>
     </dependency>
+    <dependency>
+      <!-- 生产 PDF 解析：支持压缩内容流；本地仓库已有 3.0.7。 -->
+      <groupId>org.apache.pdfbox</groupId>
+      <artifactId>pdfbox</artifactId>
+      <version>3.0.7</version>
+    </dependency>
 
     <dependency>
       <groupId>org.springframework.boot</groupId>

@@ -13,6 +13,17 @@ map:
     enabled: ${MAP_PERSISTENCE_ENABLED:false}
   graph-harness:
     enabled: ${MAP_GRAPH_HARNESS_ENABLED:false}
+    model:
+      enabled: ${MAP_GRAPH_HARNESS_MODEL_ENABLED:false}
+      base-url: ${MAP_GRAPH_HARNESS_MODEL_BASE_URL:}
+      api-key: ${MAP_GRAPH_HARNESS_MODEL_API_KEY:}
+      chat-model: ${MAP_GRAPH_HARNESS_MODEL_CHAT_MODEL:}
+      vision-model: ${MAP_GRAPH_HARNESS_MODEL_VISION_MODEL:}
+      embedding-model: ${MAP_GRAPH_HARNESS_MODEL_EMBEDDING_MODEL:}
+      timeout-seconds: ${MAP_GRAPH_HARNESS_MODEL_TIMEOUT_SECONDS:30}
+    worker:
+      enabled: ${MAP_GRAPH_HARNESS_WORKER_ENABLED:false}
+      poll-delay-ms: ${MAP_GRAPH_HARNESS_WORKER_POLL_DELAY_MS:3000}
 
 logging:
   pattern:

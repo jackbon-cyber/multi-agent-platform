@@ -54,4 +54,9 @@ public interface ResearchStore {
 
     /** 已发布图节点名（审核通过的实体），供社区发现与合并使用。 */
     List<GraphCandidate> approvedGraph(TenantId tenantId);
+
+    /** 后台 Worker 的轮询源：未终结任务（PENDING/RUNNING），按创建时间升序。 */
+    default List<ResearchTask> listPendingTasks() {
+        return List.of();
+    }
 }

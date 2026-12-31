@@ -9,20 +9,28 @@ import com.example.border.map.application.research.Ports;
 import com.example.border.map.application.research.ReportVerificationService;
 import com.example.border.map.application.research.ResearchService;
 import com.example.border.map.domain.research.ResearchStore;
-import com.example.border.map.infrastructure.research.DeterministicCommunityDetector;
 import com.example.border.map.infrastructure.research.DocxDocumentParser;
 import com.example.border.map.infrastructure.research.InMemoryResearchStore;
 import com.example.border.map.infrastructure.research.JdbcResearchStore;
 import com.example.border.map.infrastructure.research.LocalRecallPorts;
+import com.example.border.map.infrastructure.research.LouvainCommunityDetector;
+import com.example.border.map.infrastructure.research.OpenAiCompatibleClient;
+import com.example.border.map.infrastructure.research.PdfBoxPdfDocumentParser;
 import com.example.border.map.infrastructure.research.PdfTextDocumentParser;
+import com.example.border.map.infrastructure.research.RemoteModelPorts;
+import com.example.border.map.infrastructure.research.RemoteVectorRecallPort;
+import com.example.border.map.infrastructure.research.ResearchTaskWorker;
 import com.example.border.map.infrastructure.research.TextDocumentParser;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.annotation.EnableScheduling;
 
 /**
  * GraphHarness 能力装配：仅 map.graph-harness.enabled=true 时生效。
@@ -31,6 +39,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
  */
 @Configuration
 @ConditionalOnProperty(name = "map.graph-harness.enabled", havingValue = "true")
+@EnableConfigurationProperties(GraphHarnessModelProperties.class)
+@EnableScheduling
 public class GraphHarnessConfiguration {
 
     /** 能力目录声明。 */
@@ -68,30 +78,70 @@ public class GraphHarnessConfiguration {
         return new ReportVerificationService(store);
     }
 
+    /** 真实模型客户端；仅模型启用时装配，密钥只来自环境变量配置。 */
     @Bean
-    public HybridRetrievalService hybridRetrievalService(ResearchStore store) {
+    @ConditionalOnProperty(name = "map.graph-harness.model.enabled", havingValue = "true")
+    public OpenAiCompatibleClient openAiCompatibleClient(GraphHarnessModelProperties properties) {
+        Duration timeout = Duration.ofSeconds(Math.max(1, properties.getTimeoutSeconds()));
+        return new OpenAiCompatibleClient(properties.getBaseUrl(), properties.getApiKey(), timeout);
+    }
+
+    @Bean
+    public HybridRetrievalService hybridRetrievalService(
+            ResearchStore store, GraphHarnessModelProperties properties,
+            @Qualifier("researchEmbeddingPort") org.springframework.beans.factory.ObjectProvider<Ports.EmbeddingPort> embeddingProvider) {
+        Ports.VectorRecallPort local = new LocalRecallPorts.LocalVectorRecallPort(store);
+        Ports.VectorRecallPort vector = local;
+        Ports.EmbeddingPort embedding = embeddingProvider.getIfAvailable();
+        if (properties.isEnabled() && embedding != null) {
+            vector = new RemoteVectorRecallPort(store, embedding, local);
+        }
         return new HybridRetrievalService(
-                new LocalRecallPorts.Bm25KeywordRecallPort(store),
-                new LocalRecallPorts.LocalVectorRecallPort(store),
-                store);
+                new LocalRecallPorts.Bm25KeywordRecallPort(store), vector, store);
     }
 
     @Bean
     public Ports.CommunityDetector communityDetector() {
-        return new DeterministicCommunityDetector();
+        return new LouvainCommunityDetector();
     }
 
     @Bean
     @Qualifier("researchVisionPort")
-    public Ports.VisionDescriptionPort researchVisionPort() {
+    public Ports.VisionDescriptionPort researchVisionPort(
+            GraphHarnessModelProperties properties,
+            org.springframework.beans.factory.ObjectProvider<OpenAiCompatibleClient> clientProvider) {
+        OpenAiCompatibleClient client = clientProvider.getIfAvailable();
+        if (properties.isEnabled() && client != null && !properties.getVisionModel().isBlank()) {
+            return new RemoteModelPorts.LlmVisionPort(client, properties.getVisionModel());
+        }
         return new Ports.UnavailableVisionPort();
     }
 
     @Bean
     @Qualifier("researchExtractionPort")
-    public Ports.ExtractionPort researchExtractionPort() {
+    public Ports.ExtractionPort researchExtractionPort(
+            GraphHarnessModelProperties properties,
+            org.springframework.beans.factory.ObjectProvider<OpenAiCompatibleClient> clientProvider) {
+        OpenAiCompatibleClient client = clientProvider.getIfAvailable();
+        if (properties.isEnabled() && client != null && !properties.getChatModel().isBlank()) {
+            return new RemoteModelPorts.LlmExtractionPort(client, properties.getChatModel());
+        }
         return chunkText -> {
             throw new Ports.PortUnavailableException("extraction port not configured");
+        };
+    }
+
+    @Bean
+    @Qualifier("researchEmbeddingPort")
+    public Ports.EmbeddingPort researchEmbeddingPort(
+            GraphHarnessModelProperties properties,
+            org.springframework.beans.factory.ObjectProvider<OpenAiCompatibleClient> clientProvider) {
+        OpenAiCompatibleClient client = clientProvider.getIfAvailable();
+        if (properties.isEnabled() && client != null && !properties.getEmbeddingModel().isBlank()) {
+            return new RemoteModelPorts.HttpEmbeddingPort(client, properties.getEmbeddingModel());
+        }
+        return texts -> {
+            throw new Ports.PortUnavailableException("embedding port not configured");
         };
     }
 
@@ -102,10 +152,22 @@ public class GraphHarnessConfiguration {
                                              GraphExtractionValidator graphValidator,
                                              @Qualifier("researchVisionPort") Ports.VisionDescriptionPort vision,
                                              @Qualifier("researchExtractionPort") Ports.ExtractionPort extraction,
+                                             @Qualifier("researchEmbeddingPort") Ports.EmbeddingPort embedding,
+                                             GraphHarnessModelProperties properties,
                                              Clock clock) {
+        Ports.DocumentParser pdfParser = properties.isEnabled()
+                ? new PdfBoxPdfDocumentParser() : new PdfTextDocumentParser();
+        Ports.EmbeddingPort embedPort = properties.isEnabled() ? embedding : null;
         return new ResearchService(store, chunking, retrieval, verifier, graphValidator,
-                new TextDocumentParser(), new DocxDocumentParser(), new PdfTextDocumentParser(),
-                vision, extraction, clock);
+                new TextDocumentParser(), new DocxDocumentParser(), pdfParser,
+                vision, extraction, embedPort, clock);
+    }
+
+    /** 后台 Worker；仅 worker.enabled=true 时装配，避免离线默认模式被轮询副作用污染。 */
+    @Bean
+    @ConditionalOnProperty(name = "map.graph-harness.worker.enabled", havingValue = "true")
+    public ResearchTaskWorker researchTaskWorker(ResearchStore store, ResearchService service, Clock clock) {
+        return new ResearchTaskWorker(store, service, clock);
     }
 
 }

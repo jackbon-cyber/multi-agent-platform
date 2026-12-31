@@ -256,6 +256,17 @@ export const api = {
     return request<Record<string, string>>("/research/graph/communities");
   },
 
+  extractGraph(taskId: string): Promise<ApiResult<GraphCandidate[]>> {
+    return request<GraphCandidate[]>(`/research/tasks/${encodeURIComponent(taskId)}/extract`, { method: "POST" });
+  },
+
+  reviewGraphCandidate(candidateId: string, decision: string, mergeTargetId?: string): Promise<ApiResult<GraphCandidate>> {
+    return request<GraphCandidate>(`/research/graph/candidates/${encodeURIComponent(candidateId)}/review`, {
+      method: "POST",
+      body: JSON.stringify({ decision, mergeTargetId: mergeTargetId ?? null }),
+    });
+  },
+
   createResearchReport(title: string, fields: ReportField[]): Promise<ApiResult<ResearchReport>> {
     return request<ResearchReport>("/research/reports", {
       method: "POST",

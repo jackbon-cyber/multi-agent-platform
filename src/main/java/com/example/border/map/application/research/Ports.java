@@ -69,6 +69,11 @@ public final class Ports {
         List<ScoredChunk> recall(String tenantId, String query, int topK);
     }
 
+    /** 文本嵌入端口：批量返回与输入等长等序的向量。 */
+    public interface EmbeddingPort {
+        List<double[]> embed(List<String> texts);
+    }
+
     /** 社区发现端口：输入边列表，输出节点→社区标签。 */
     public interface CommunityDetector {
         java.util.Map<String, String> detect(List<String[]> edges, long seed);
