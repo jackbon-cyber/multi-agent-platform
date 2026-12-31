@@ -165,6 +165,9 @@ curl -X POST http://localhost:8080/api/v1/sessions/{sessionId}/orchestration/run
 
 离线联调：`node multi-agent-web/mock/research-contract-server.mjs`（零依赖研究路由 Mock）。
 
+完整部署说明（服务组合、唯一入口、构建/配置/验收、生产注意事项）见
+[`docs/deployment.md`](docs/deployment.md)；其首节为文章 G1–G8 能力落地对照。
+
 ## 阶段 0 已知限制
 
 - 静态 API key，无认证服务。
