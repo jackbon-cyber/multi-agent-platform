@@ -12,6 +12,7 @@ import com.example.border.map.domain.research.ResearchStore;
 import com.example.border.map.infrastructure.research.DocxDocumentParser;
 import com.example.border.map.infrastructure.research.InMemoryResearchStore;
 import com.example.border.map.infrastructure.research.JdbcResearchStore;
+import com.example.border.map.infrastructure.research.ApprovedGraphRecallPort;
 import com.example.border.map.infrastructure.research.LocalRecallPorts;
 import com.example.border.map.infrastructure.research.LouvainCommunityDetector;
 import com.example.border.map.infrastructure.research.OpenAiCompatibleClient;
@@ -39,7 +40,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
  */
 @Configuration
 @ConditionalOnProperty(name = "map.graph-harness.enabled", havingValue = "true")
-@EnableConfigurationProperties(GraphHarnessModelProperties.class)
+@EnableConfigurationProperties({GraphHarnessModelProperties.class, GraphRagProperties.class})
 @EnableScheduling
 public class GraphHarnessConfiguration {
 
@@ -88,7 +89,7 @@ public class GraphHarnessConfiguration {
 
     @Bean
     public HybridRetrievalService hybridRetrievalService(
-            ResearchStore store, GraphHarnessModelProperties properties,
+            ResearchStore store, GraphHarnessModelProperties properties, GraphRagProperties graphRagProperties,
             @Qualifier("researchEmbeddingPort") org.springframework.beans.factory.ObjectProvider<Ports.EmbeddingPort> embeddingProvider) {
         Ports.VectorRecallPort local = new LocalRecallPorts.LocalVectorRecallPort(store);
         Ports.VectorRecallPort vector = local;
@@ -96,8 +97,12 @@ public class GraphHarnessConfiguration {
         if (properties.isEnabled() && embedding != null) {
             vector = new RemoteVectorRecallPort(store, embedding, local);
         }
+        // GraphRAG 第三路：只读已批准图谱；关闭时为空通道，双路行为不变。
+        Ports.GraphRecallPort graphRecall = graphRagProperties.isEnabled()
+                ? new ApprovedGraphRecallPort(store, graphRagProperties.getDepth())
+                : Ports.emptyGraphRecall();
         return new HybridRetrievalService(
-                new LocalRecallPorts.Bm25KeywordRecallPort(store), vector, store);
+                new LocalRecallPorts.Bm25KeywordRecallPort(store), vector, graphRecall, store);
     }
 
     @Bean

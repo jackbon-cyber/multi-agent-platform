@@ -1,15 +1,15 @@
 # Tasks: GraphRAG retrieval loop
 
-- [ ] 1.1 Spec artifacts (proposal/design/spec) + `openspec validate` clean.
-- [ ] 1.2 `Ports.GraphRecallPort` + `ApprovedGraphRecallPort` (approved-only,
+- [x] 1.1 Spec artifacts (proposal/design/spec) + `openspec validate` clean.
+- [x] 1.2 `Ports.GraphRecallPort` + `ApprovedGraphRecallPort` (approved-only,
   tenant-scoped, normalised matching, hop-decayed scoring, chunkId tie-break).
-- [ ] 1.3 `HybridRetrievalService`: third channel in RRF, `Hit.graphRank`,
+- [x] 1.3 `HybridRetrievalService`: third channel in RRF, `Hit.graphRank`,
   constructor overload; two-channel parity when graph recalls nothing.
-- [ ] 1.4 Config `map.graph-harness.graph-rag.enabled` / `.depth` (default
+- [x] 1.4 Config `map.graph-harness.graph-rag.enabled` / `.depth` (default
   true / 1, clamped 1..2); wiring in `GraphHarnessConfiguration`.
-- [ ] 1.5 API + frontend: `HitDto.graphRank`, TS `Hit.graphRank`, search
+- [x] 1.5 API + frontend: `HitDto.graphRank`, TS `Hit.graphRank`, search
   table graph-rank column.
-- [ ] 1.6 Tests: neighbour-only recall, fused-order change, empty-graph
+- [x] 1.6 Tests: neighbour-only recall, fused-order change, empty-graph
   parity, pending/rejected/cross-tenant exclusion, depth clamp,
-  determinism; full backend suite green.
+  determinism; full backend suite green (119 run, 9 skipped).
 - [ ] 1.7 Verify (`openspec verify-change`) then archive-ready handoff.

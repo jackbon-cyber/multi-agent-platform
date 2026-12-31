@@ -24,6 +24,9 @@ map:
     worker:
       enabled: ${MAP_GRAPH_HARNESS_WORKER_ENABLED:false}
       poll-delay-ms: ${MAP_GRAPH_HARNESS_WORKER_POLL_DELAY_MS:3000}
+    graph-rag:
+      enabled: ${MAP_GRAPH_HARNESS_GRAPH_RAG_ENABLED:true}
+      depth: ${MAP_GRAPH_HARNESS_GRAPH_RAG_DEPTH:1}
 
 logging:
   pattern:

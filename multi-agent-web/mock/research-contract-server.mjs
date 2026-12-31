@@ -82,7 +82,7 @@ const server = createServer(async (req, res) => {
         if (!q || chunk.content.toLowerCase().includes(q.split(/\s+/)[0])) {
           let ev = [...evidenceById.values()].find((e) => e.chunkId === chunk.chunkId);
           if (!ev) { ev = { evidenceId: `E${++evidenceCounter}`, chunkId: chunk.chunkId, chunk }; evidenceById.set(ev.evidenceId, ev); }
-          hits.push({ chunk, evidenceId: ev.evidenceId, keywordRank: hits.length + 1, vectorRank: hits.length + 1, fusedScore: 0.03 });
+          hits.push({ chunk, evidenceId: ev.evidenceId, keywordRank: hits.length + 1, vectorRank: hits.length + 1, graphRank: 0, fusedScore: 0.03 });
         }
       }
     }

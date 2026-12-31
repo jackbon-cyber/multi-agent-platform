@@ -82,7 +82,7 @@ export interface OrchestrationRun {
 /** GraphHarness 研究能力镜像类型（与 ResearchController DTO 对齐）。 */
 export interface ResearchDocument { id: string; fileName: string; modality: string; status: string; createdAt: string; }
 export interface ResearchChunk { chunkId: string; documentId: string; headingPath: string; content: string; positionStart: number; positionEnd: number; modality: string; tableHeader: string; chunkIndex: number; }
-export interface Hit { chunk: ResearchChunk; evidenceId: string; keywordRank: number; vectorRank: number; fusedScore: number; }
+export interface Hit { chunk: ResearchChunk; evidenceId: string; keywordRank: number; vectorRank: number; graphRank: number; fusedScore: number; }
 export interface EvidenceView { evidenceId: string; chunkId: string; documentId: string; fileName: string; headingPath: string; excerpt: string; positionStart: number; positionEnd: number; modality: string; }
 export interface ResearchTask { taskId: string; question: string; status: string; currentStep: string; leaseOwner: string | null; heartbeatAt: string | null; appliedSteps: string[]; createdAt: string; updatedAt: string; }
 export interface GraphCandidate { id: string; taskId: string; chunkId: string; kind: string; entityName: string; entityType: string; sourceName: string; targetName: string; relationType: string; evidenceId: string; verdict: string; reasons: string[]; createdAt: string; }

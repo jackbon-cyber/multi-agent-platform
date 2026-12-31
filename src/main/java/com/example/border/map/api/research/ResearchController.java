@@ -217,7 +217,7 @@ public class ResearchController {
 
     private static HitDto toHit(HybridRetrievalService.Hit hit) {
         return new HitDto(toChunk(hit.chunk()), hit.evidence().evidenceId(),
-                hit.keywordRank(), hit.vectorRank(), hit.fusedScore());
+                hit.keywordRank(), hit.vectorRank(), hit.graphRank(), hit.fusedScore());
     }
 
     private static TaskDto toTask(ResearchTask t) {
@@ -243,7 +243,7 @@ public class ResearchController {
     public record ChunkDto(String chunkId, String documentId, String headingPath, String content,
                            int positionStart, int positionEnd, String modality, String tableHeader, int chunkIndex) {}
     public record SearchRequest(@NotBlank String query, int topK) {}
-    public record HitDto(ChunkDto chunk, String evidenceId, int keywordRank, int vectorRank, double fusedScore) {}
+    public record HitDto(ChunkDto chunk, String evidenceId, int keywordRank, int vectorRank, int graphRank, double fusedScore) {}
     public record EvidenceDto(String evidenceId, String chunkId, String documentId, String fileName,
                               String headingPath, String excerpt, int positionStart, int positionEnd, String modality) {}
     public record CreateTaskRequest(@NotBlank String question) {}

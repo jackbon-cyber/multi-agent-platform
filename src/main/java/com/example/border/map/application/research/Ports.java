@@ -69,6 +69,16 @@ public final class Ports {
         List<ScoredChunk> recall(String tenantId, String query, int topK);
     }
 
+    /** 图谱召回端口（GraphRAG）：只读已批准图谱，按查询实体与关系邻域召回块。 */
+    public interface GraphRecallPort {
+        List<ScoredChunk> recall(String tenantId, String query, int topK);
+    }
+
+    /** 空图谱通道：图谱未启用或无已批准图谱时使用，保证双路融合行为不变。 */
+    public static GraphRecallPort emptyGraphRecall() {
+        return (tenantId, query, topK) -> List.of();
+    }
+
     /** 文本嵌入端口：批量返回与输入等长等序的向量。 */
     public interface EmbeddingPort {
         List<double[]> embed(List<String> texts);

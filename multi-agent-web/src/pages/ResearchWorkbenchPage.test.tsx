@@ -48,7 +48,7 @@ describe("研究工作台", () => {
       if (u.endsWith("/research/search") || u.includes("/research/search")) {
         return jsonResponse(overrides.searchBody ?? [{
           chunk: { chunkId: "c1", documentId: "d1", headingPath: "背景", content: "X200 满足标准", positionStart: 0, positionEnd: 10, modality: "text", tableHeader: "", chunkIndex: 0 },
-          evidenceId: "E1", keywordRank: 1, vectorRank: 1, fusedScore: 0.03,
+          evidenceId: "E1", keywordRank: 1, vectorRank: 1, graphRank: 0, fusedScore: 0.03,
         }]);
       }
       if (u.includes("/research/reports/") && u.endsWith("/submit")) {

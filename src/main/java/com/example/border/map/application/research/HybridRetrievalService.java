@@ -18,8 +18,10 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * 混合检索（G2）：向量 + 关键词双路召回，RRF 按排名融合（不比原始分值尺度），
- * 再加数值/单位匹配奖励——工程资料里参数差一个数字就是完全不同的结论（原文 +0.08）。
+ * 混合检索（G2 + GraphRAG）：关键词 + 向量 + 已批准图谱三路召回，RRF 按排名融合
+ * （不比原始分值尺度），再加数值/单位匹配奖励——工程资料里参数差一个数字就是
+ * 完全不同的结论（原文 +0.08）。图谱路只读审核通过数据且单路失败可降级，
+ * 因此无图谱时融合结果与原双路行为一致。
  */
 public final class HybridRetrievalService {
 
@@ -37,22 +39,33 @@ public final class HybridRetrievalService {
      * @param evidence    稳定证据
      * @param keywordRank 关键词通道名次（0 表示未召回）
      * @param vectorRank  向量通道名次（0 表示未召回）
+     * @param graphRank   图谱通道名次（0 表示未召回）
      * @param fusedScore  融合分（含单位奖励）
      */
     public record Hit(KnowledgeChunk chunk, Evidence evidence, int keywordRank, int vectorRank,
-                      double fusedScore) {
+                      int graphRank, double fusedScore) {
     }
 
     private static final Pattern QUERY_TOKEN = Pattern.compile("[\\p{L}\\p{N}]+(?:\\.\\d+)?");
 
     private final Ports.KeywordRecallPort keywordRecall;
     private final Ports.VectorRecallPort vectorRecall;
+    private final Ports.GraphRecallPort graphRecall;
     private final ResearchStore store;
 
+    /** 双路构造（兼容既有调用方）：图谱通道为空，融合结果与原双路一致。 */
     public HybridRetrievalService(Ports.KeywordRecallPort keywordRecall,
                                   Ports.VectorRecallPort vectorRecall, ResearchStore store) {
+        this(keywordRecall, vectorRecall, Ports.emptyGraphRecall(), store);
+    }
+
+    /** 三路构造（GraphRAG）：图谱端口不可用时检索降级为双路，不中断查询。 */
+    public HybridRetrievalService(Ports.KeywordRecallPort keywordRecall,
+                                  Ports.VectorRecallPort vectorRecall,
+                                  Ports.GraphRecallPort graphRecall, ResearchStore store) {
         this.keywordRecall = keywordRecall;
         this.vectorRecall = vectorRecall;
+        this.graphRecall = graphRecall == null ? Ports.emptyGraphRecall() : graphRecall;
         this.store = store;
     }
 
@@ -68,9 +81,11 @@ public final class HybridRetrievalService {
         int recallSize = Math.max(topK * 5, 50);
         Map<String, Integer> keywordRanks = ranks(keywordRecall.recall(tenantId.value(), query, recallSize));
         Map<String, Integer> vectorRanks = ranks(vectorRecall.recall(tenantId.value(), query, recallSize));
+        Map<String, Integer> graphRanks = graphRanks(tenantId.value(), query, recallSize);
         Set<String> chunkIds = new LinkedHashSet<>();
         chunkIds.addAll(keywordRanks.keySet());
         chunkIds.addAll(vectorRanks.keySet());
+        chunkIds.addAll(graphRanks.keySet());
         Set<String> bonusTokens = bonusTokens(query);
         List<Hit> hits = new ArrayList<>();
         for (String chunkId : chunkIds) {
@@ -80,13 +95,23 @@ public final class HybridRetrievalService {
             }
             int kr = keywordRanks.getOrDefault(chunkId, 0);
             int vr = vectorRanks.getOrDefault(chunkId, 0);
-            double score = rrf(kr) + rrf(vr) + unitBonus(chunk.content(), bonusTokens);
+            int gr = graphRanks.getOrDefault(chunkId, 0);
+            double score = rrf(kr) + rrf(vr) + rrf(gr) + unitBonus(chunk.content(), bonusTokens);
             Evidence evidence = store.ensureEvidence(tenantId, chunkId);
-            hits.add(new Hit(chunk, evidence, kr, vr, score));
+            hits.add(new Hit(chunk, evidence, kr, vr, gr, score));
         }
         hits.sort(Comparator.comparingDouble(Hit::fusedScore).reversed()
                 .thenComparing(hit -> hit.chunk().chunkId()));
         return hits.size() <= topK ? hits : List.copyOf(hits.subList(0, topK));
+    }
+
+    /** 图谱通道名次；单路不可用时降级为空通道，避免图谱故障中断双路检索。 */
+    private Map<String, Integer> graphRanks(String tenantId, String query, int recallSize) {
+        try {
+            return ranks(graphRecall.recall(tenantId, query, recallSize));
+        } catch (Ports.PortUnavailableException unavailable) {
+            return Map.of();
+        }
     }
 
     /** RRF 单路贡献；rank=0 表示该路未召回，贡献 0。 */

@@ -164,6 +164,7 @@ export function ResearchWorkbenchPage() {
             { title: "证据", dataIndex: "evidenceId", render: (v: string) => <Button type="link" onClick={() => void openEvidence(v)}>{v}</Button> },
             { title: "标题", dataIndex: ["chunk", "headingPath"] },
             { title: "内容", dataIndex: ["chunk", "content"], ellipsis: true },
+            { title: "图谱名次", dataIndex: "graphRank", render: (v: number) => v > 0 ? v : "—" },
             { title: "融合分", dataIndex: "fusedScore" },
           ]} />
       </Card>
