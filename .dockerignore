@@ -1,0 +1,15 @@
+# d:\myproject\multi-agent-platform\.dockerignore
+.git
+.idea
+*.iml
+target/classes
+target/test-classes
+target/surefire-reports
+target/e2e-app
+target/*.log
+multi-agent-web/node_modules
+multi-agent-web/dist
+multi-agent-web/.playwright-browsers
+multi-agent-web/test-results
+.worktrees
+tests

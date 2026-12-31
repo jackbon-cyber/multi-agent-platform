@@ -1,0 +1,59 @@
+# d:\myproject\multi-agent-platform\docker-compose.yml
+# 服务组合（唯一后端入口）：web(Nginx+前端静态) -> backend(胖 jar，内含运行时/编排/研究/Worker)
+# -> postgres（可选持久化）；外部模型 API 仅为后端出站调用，不在本编排内。
+# 使用前先构建后端 jar：mvn -o -DskipTests package
+# 配置经同目录 .env 注入（模板见 .env.example），不要把真实密钥提交进仓库。
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${MAP_DB_NAME:-map}
+      POSTGRES_USER: ${MAP_DB_USERNAME:-map}
+      POSTGRES_PASSWORD: ${MAP_DB_PASSWORD:-map}
+    volumes:
+      - map-pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${MAP_DB_USERNAME:-map} -d ${MAP_DB_NAME:-map}"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      MAP_PERSISTENCE_ENABLED: ${MAP_PERSISTENCE_ENABLED:-true}
+      MAP_DB_URL: jdbc:postgresql://postgres:5432/${MAP_DB_NAME:-map}
+      MAP_DB_USERNAME: ${MAP_DB_USERNAME:-map}
+      MAP_DB_PASSWORD: ${MAP_DB_PASSWORD:-map}
+      MAP_GRAPH_HARNESS_ENABLED: ${MAP_GRAPH_HARNESS_ENABLED:-true}
+      MAP_GRAPH_HARNESS_WORKER_ENABLED: ${MAP_GRAPH_HARNESS_WORKER_ENABLED:-true}
+      MAP_GRAPH_HARNESS_GRAPH_RAG_ENABLED: ${MAP_GRAPH_HARNESS_GRAPH_RAG_ENABLED:-true}
+      MAP_GRAPH_HARNESS_MODEL_ENABLED: ${MAP_GRAPH_HARNESS_MODEL_ENABLED:-false}
+      MAP_GRAPH_HARNESS_MODEL_BASE_URL: ${MAP_GRAPH_HARNESS_MODEL_BASE_URL:-}
+      MAP_GRAPH_HARNESS_MODEL_API_KEY: ${MAP_GRAPH_HARNESS_MODEL_API_KEY:-}
+      MAP_GRAPH_HARNESS_MODEL_CHAT_MODEL: ${MAP_GRAPH_HARNESS_MODEL_CHAT_MODEL:-}
+      MAP_GRAPH_HARNESS_MODEL_VISION_MODEL: ${MAP_GRAPH_HARNESS_MODEL_VISION_MODEL:-}
+      MAP_GRAPH_HARNESS_MODEL_EMBEDDING_MODEL: ${MAP_GRAPH_HARNESS_MODEL_EMBEDDING_MODEL:-}
+    ports:
+      # 仅宿主机回环可直连调试，生产对外一律经 web 的 Nginx
+      - "127.0.0.1:${BACKEND_PORT:-8080}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+    ports:
+      - "${HTTP_PORT:-80}:80"
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+volumes:
+  map-pg: {}
