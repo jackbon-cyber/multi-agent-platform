@@ -182,6 +182,9 @@
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-maven-plugin</artifactId>
         <version>${spring-boot.version}</version>
+        <configuration>
+          <mainClass>com.example.border.map.MultiAgentPlatformApplication</mainClass>
+        </configuration>
         <executions>
           <execution>
             <id>repackage-executable-jar</id>
