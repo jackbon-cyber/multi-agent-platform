@@ -277,6 +277,51 @@ async function main() {
   check(!metrics.raw.includes(agentName), "用户数据未进入标签", agentName);
   check(metrics.raw.includes('outcome="client_error"'), "失败请求被记为错误结果");
 
+  console.log("\n[14] GraphHarness 研究能力（可选，需 MAP_GRAPH_HARNESS_ENABLED=true）");
+  const researchDocs = await request("GET", "/api/v1/research/documents", undefined, { "X-API-Key": API_KEY });
+  if (researchDocs.status === 404) {
+    check(true, "能力未启用时研究端点未装配（404）");
+  } else {
+    check(researchDocs.status === 200, "研究端点已装配", researchDocs.status);
+    const ingest = await request(
+      "POST",
+      "/api/v1/research/documents/text",
+      { fileName: "验收规格.md", content: "# 背景\nX200 设备浪涌防护满足标准要求，电源电压 400V。" },
+      { "X-API-Key": API_KEY }
+    );
+    check(ingest.status === 200 && ingest.body.chunkCount >= 1, "文本摄入生成块", JSON.stringify(ingest.body));
+    const documentId = ingest.body.document.id;
+    const search = await request(
+      "POST",
+      "/api/v1/research/search",
+      { query: "X200 浪涌 400V", topK: 5 },
+      { "X-API-Key": API_KEY }
+    );
+    check(search.status === 200 && search.body.length >= 1 && /^E\d+$/.test(search.body[0].evidenceId), "混合检索返回稳定 E 编号", JSON.stringify(search.body));
+    const evidenceId = search.body[0].evidenceId;
+    const evidence = await request("GET", `/api/v1/research/evidence/${evidenceId}`, undefined, { "X-API-Key": API_KEY });
+    check(evidence.status === 200 && evidence.body.excerpt.includes("X200"), "证据可回溯原文", JSON.stringify(evidence.body));
+    const original = await request("GET", `/api/v1/research/documents/${documentId}/original`, undefined, { "X-API-Key": API_KEY });
+    check(original.status === 200 && original.raw.includes("X200"), "原文下载返回真实字节", original.status);
+    check(
+      String(original.headers["content-disposition"] || "").includes("filename*"),
+      "原文下载使用 RFC 5987 文件名头",
+      original.headers["content-disposition"]
+    );
+    const task = await request("POST", "/api/v1/research/tasks", { question: "X200 是否满足标准？" }, { "X-API-Key": API_KEY });
+    check(task.status === 200 && task.body.status === "PENDING", "长任务创建并持久化", JSON.stringify(task.body));
+    const report = await request(
+      "POST",
+      "/api/v1/research/reports",
+      { title: "验收报告", fields: [{ name: "background", content: "X200 满足标准。", citationIds: [evidenceId] }] },
+      { "X-API-Key": API_KEY }
+    );
+    const submitted = await request("POST", `/api/v1/research/reports/${report.body.reportId}/submit`, undefined, { "X-API-Key": API_KEY });
+    check(submitted.status === 200 && submitted.body.status === "VERIFIED", "报告逐字段核验通过", JSON.stringify(submitted.body));
+    const crossTenantDocs = await request("GET", `/api/v1/research/documents/${documentId}/chunks`, undefined, { "X-API-Key": OTHER_TENANT_KEY });
+    check(crossTenantDocs.status === 404, "跨租户读取研究文档返回 404", crossTenantDocs.status);
+  }
+
   console.log(`\n${failures === 0 ? "E2E PASSED" : `E2E FAILED: ${failures} check(s)`}`);
   process.exit(failures === 0 ? 0 : 1);
 }

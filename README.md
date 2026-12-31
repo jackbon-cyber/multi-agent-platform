@@ -71,6 +71,13 @@ npm run e2e
 | GET | `/orchestration/strategies` | 编排策略目录 |
 | POST | `/sessions/{id}/orchestration/runs` | 执行一次多智能体编排 |
 | GET | `/capabilities` | 已启用的可选能力（含 `multi-agent-orchestration`） |
+| POST/GET | `/research/documents` | 文档摄入与列表（需 `MAP_GRAPH_HARNESS_ENABLED=true`） |
+| GET | `/research/documents/{id}/original` | 原文下载（RFC 5987 文件名） |
+| POST | `/research/search` | 混合检索（RRF + 单位奖励，稳定 E 编号） |
+| GET | `/research/evidence/{evidenceId}` | 证据回溯 |
+| POST/GET | `/research/tasks/**` | 长任务租约/心跳/暂停恢复取消/抽取 |
+| GET/POST | `/research/graph/**` | 图谱候选、审核合并、社区发现 |
+| POST/GET | `/research/reports/**` | 报告创建与逐字段核验 |
 | GET | `/healthz` `/ready` `/metrics` | 可观测性（免鉴权） |
 
 ### 示例
@@ -137,6 +144,26 @@ curl -X POST http://localhost:8080/api/v1/sessions/{sessionId}/orchestration/run
 `SUBTASK_CANCELLED` / `HANDOFF_RECORDED` / `RUN_AGGREGATED`，租户隔离由会话仓储保证。
 失败与重试：子任务超时不抛异常，运行返回 `FAILED` 且事件流保留超时原因；调用方可对同一会话重试，
 不产生跨运行状态复用。
+
+## GraphHarness 研究能力（可选）
+
+默认关闭，启用：`MAP_GRAPH_HARNESS_ENABLED=true`（对应 `map.graph-harness.enabled`）。
+关闭时 `/capabilities` 不含 `graph-harness-research`、研究端点未装配、前端无研究工作台入口。
+
+- **摄入（G1）**：TXT/MD/CSV/DOCX/PDF 文本流与图片；标题递归切分、表格独立成块重复表头；
+  视觉/解析失败降级 `PENDING_DESCRIPTION`/`PENDING_PARSE`，不编造文本，原文留存可下载。
+- **检索（G2）**：BM25 + 本地向量近似双路召回，RRF（k=60）融合 + 数值/单位奖励（+0.08/项，封顶 0.24）。
+- **证据（G5）**：按 `(tenant, chunk)` 幂等分配稳定 E 编号（并发同一编号），可回溯原文位置。
+- **长任务（G4）**：持久化任务 + CAS 租约 + 心跳续约 + 过期接管 + 暂停/恢复/取消 + 步骤幂等键；
+  进度读取只查快照不触发召回/模型。
+- **图谱（G3）**：抽取上限 12 实体/15 关系每块；结构/端点/证据三重校验；确定性社区发现；
+  审核 APPROVE/REJECT/MERGE（合并保留血缘），未通过永不入已发布图。
+- **报告（G6）**：逐字段引用真实性核验，错误定位字段；服务端计数，3 次失败转人工复核。
+
+视觉与抽取为端口（`VisionDescriptionPort`/`ExtractionPort`），默认如实失败端口；
+部署方绑定真实模型实现后经同一配置装配，无需改服务代码。JDBC 模式走 `V2__graph_harness.sql`。
+
+离线联调：`node multi-agent-web/mock/research-contract-server.mjs`（零依赖研究路由 Mock）。
 
 ## 阶段 0 已知限制
 

@@ -10,6 +10,14 @@ import type {
   TurnResponse,
   OrchestrationRun,
   OrchestrationStrategy,
+  CapabilityList,
+  EvidenceView,
+  GraphCandidate,
+  Hit,
+  ReportField,
+  ResearchDocument,
+  ResearchReport,
+  ResearchTask,
 } from "./types";
 
 /** 后端错误码；非信封响应归一为 CLIENT_UNEXPECTED。 */
@@ -181,5 +189,81 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ definitionId, versionNumber, strategy, input }),
     });
+  },
+
+  listCapabilities(): Promise<ApiResult<CapabilityList>> {
+    return request<CapabilityList>("/capabilities");
+  },
+
+  listResearchDocuments(): Promise<ApiResult<ResearchDocument[]>> {
+    return request<ResearchDocument[]>("/research/documents");
+  },
+
+  ingestResearchText(fileName: string, content: string): Promise<ApiResult<{ document: ResearchDocument; chunkCount: number }>> {
+    return request<{ document: ResearchDocument; chunkCount: number }>("/research/documents/text", {
+      method: "POST",
+      body: JSON.stringify({ fileName, content }),
+    });
+  },
+
+  searchResearch(query: string, topK = 5): Promise<ApiResult<Hit[]>> {
+    return request<Hit[]>("/research/search", {
+      method: "POST",
+      body: JSON.stringify({ query, topK }),
+    });
+  },
+
+  getResearchEvidence(evidenceId: string): Promise<ApiResult<EvidenceView>> {
+    return request<EvidenceView>(`/research/evidence/${encodeURIComponent(evidenceId)}`);
+  },
+
+  createResearchTask(question: string): Promise<ApiResult<ResearchTask>> {
+    return request<ResearchTask>("/research/tasks", {
+      method: "POST",
+      body: JSON.stringify({ question }),
+    });
+  },
+
+  getResearchTask(taskId: string): Promise<ApiResult<ResearchTask>> {
+    return request<ResearchTask>(`/research/tasks/${encodeURIComponent(taskId)}`);
+  },
+
+  claimResearchTask(taskId: string, owner: string): Promise<ApiResult<{ claimed: boolean; task: ResearchTask }>> {
+    return request<{ claimed: boolean; task: ResearchTask }>(`/research/tasks/${encodeURIComponent(taskId)}/claim`, {
+      method: "POST",
+      body: JSON.stringify({ owner }),
+    });
+  },
+
+  pauseResearchTask(taskId: string): Promise<ApiResult<ResearchTask>> {
+    return request<ResearchTask>(`/research/tasks/${encodeURIComponent(taskId)}/pause`, { method: "POST" });
+  },
+
+  resumeResearchTask(taskId: string): Promise<ApiResult<ResearchTask>> {
+    return request<ResearchTask>(`/research/tasks/${encodeURIComponent(taskId)}/resume`, { method: "POST" });
+  },
+
+  cancelResearchTask(taskId: string): Promise<ApiResult<ResearchTask>> {
+    return request<ResearchTask>(`/research/tasks/${encodeURIComponent(taskId)}/cancel`, { method: "POST" });
+  },
+
+  listGraphCandidates(taskId?: string): Promise<ApiResult<GraphCandidate[]>> {
+    const suffix = taskId ? `?taskId=${encodeURIComponent(taskId)}` : "";
+    return request<GraphCandidate[]>(`/research/graph/candidates${suffix}`);
+  },
+
+  getGraphCommunities(): Promise<ApiResult<Record<string, string>>> {
+    return request<Record<string, string>>("/research/graph/communities");
+  },
+
+  createResearchReport(title: string, fields: ReportField[]): Promise<ApiResult<ResearchReport>> {
+    return request<ResearchReport>("/research/reports", {
+      method: "POST",
+      body: JSON.stringify({ title, fields }),
+    });
+  },
+
+  submitResearchReport(reportId: string): Promise<ApiResult<ResearchReport>> {
+    return request<ResearchReport>(`/research/reports/${encodeURIComponent(reportId)}/submit`, { method: "POST" });
   },
 };

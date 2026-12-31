@@ -33,6 +33,12 @@ class ErrorCodeContractTest {
                 "SESSION_TERMINATED",
                 "IDEMPOTENCY_KEY_REUSED",
                 "CAPABILITY_NOT_ENABLED",
+                "RESEARCH_DOCUMENT_NOT_FOUND",
+                "EVIDENCE_NOT_FOUND",
+                "RESEARCH_TASK_NOT_FOUND",
+                "REPORT_NOT_FOUND",
+                "GRAPH_CANDIDATE_NOT_FOUND",
+                "RESEARCH_TASK_BUSY",
                 "RUNTIME_EXECUTION_FAILED",
                 "INTERNAL_ERROR");
 

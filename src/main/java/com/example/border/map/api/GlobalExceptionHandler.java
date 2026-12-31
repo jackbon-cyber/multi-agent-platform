@@ -12,6 +12,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 /**
  * 把异常翻译成统一错误信封。
@@ -70,6 +71,19 @@ public class GlobalExceptionHandler {
                                                                HttpServletRequest request) {
         return ResponseEntity.status(ErrorCode.VALIDATION_FAILED.httpStatus())
                 .body(ErrorResponse.of(ErrorCode.VALIDATION_FAILED, exception.getMessage(), currentRequestId()));
+    }
+
+    /**
+     * 未匹配到任何端点（包括未装配的可选能力端点）统一 404。
+     *
+     * <p>Spring 默认抛 NoResourceFoundException；若落到兜底分支会变成 500，
+     * 调用方无法区分"功能未启用"与"服务故障"。路径本身不回显，避免信息泄露。</p>
+     */
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<ErrorResponse> handleNotFound(NoResourceFoundException exception,
+                                                        HttpServletRequest request) {
+        return ResponseEntity.status(404)
+                .body(ErrorResponse.of(ErrorCode.AGENT_NOT_FOUND, "resource not found", currentRequestId()));
     }
 
     /**

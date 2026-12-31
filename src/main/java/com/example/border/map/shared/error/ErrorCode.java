@@ -36,6 +36,24 @@ public enum ErrorCode {
     /** 可选能力（如语义上下文插件）在本部署中未启用。 */
     CAPABILITY_NOT_ENABLED(501),
 
+    /** 研究文档不存在；跨租户访问同样复用此码。 */
+    RESEARCH_DOCUMENT_NOT_FOUND(404),
+
+    /** 证据编号不存在；跨租户访问同样复用此码。 */
+    EVIDENCE_NOT_FOUND(404),
+
+    /** 研究任务不存在；跨租户访问同样复用此码。 */
+    RESEARCH_TASK_NOT_FOUND(404),
+
+    /** 报告不存在；跨租户访问同样复用此码。 */
+    REPORT_NOT_FOUND(404),
+
+    /** 图谱候选不存在；跨租户访问同样复用此码。 */
+    GRAPH_CANDIDATE_NOT_FOUND(404),
+
+    /** 任务租约不属于调用方或任务被其他 Worker 占用。 */
+    RESEARCH_TASK_BUSY(409),
+
     /** 上游运行时执行轮次失败（抛异常或返回 success=false）。 */
     RUNTIME_EXECUTION_FAILED(500),
 

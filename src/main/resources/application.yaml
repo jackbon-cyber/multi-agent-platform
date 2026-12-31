@@ -11,6 +11,8 @@ map:
       dev-tenant-b-key: tenant-b
   persistence:
     enabled: ${MAP_PERSISTENCE_ENABLED:false}
+  graph-harness:
+    enabled: ${MAP_GRAPH_HARNESS_ENABLED:false}
 
 logging:
   pattern:
